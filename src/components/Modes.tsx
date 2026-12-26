@@ -1,70 +1,110 @@
-import { useState } from 'react';
-import { ArrowLeft, Lock, Trophy, Users, Play, Star, Dices, Check } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { ArrowLeft, Lock, Trophy, Play, Star, Dices, Check, X } from 'lucide-react';
 import { useGame } from '../store/GameContext';
 import { VENUES, LEVELS, LEADERBOARD, formatCoins } from '../data/gameData';
 import { TopBar } from './MainMenu';
-import { CurrencyPill } from './shared';
+import { BallIcon } from './shared';
+import { COUNTRIES } from './Profile';
+import { onCollideSound, onCueSound } from '../game/engine';
 
 // ================= 1v1 VENUES =================
 export function VenuesScreen() {
   const { player, setScreen, startGame, showToast } = useGame();
   const [sel, setSel] = useState(0);
+  const [matching, setMatching] = useState(false);
   const venue = VENUES[sel];
   const locked = player.trophies < venue.trophyReq;
   const afford = player.coins >= venue.entry;
-
   const botSkill = 0.25 + sel * 0.14;
+  const prev = VENUES[(sel + VENUES.length - 1) % VENUES.length];
+  const next = VENUES[(sel + 1) % VENUES.length];
+
+  const card = (v: typeof venue, side: 'left' | 'center' | 'right') => {
+    const vLocked = player.trophies < v.trophyReq;
+    const gotRing = player.venueWins.includes(v.id);
+    const center = side === 'center';
+    return (
+      <div
+        key={`${side}-${v.id}`}
+        onClick={() => { if (!center) setSel(VENUES.indexOf(v)); }}
+        className={`${center ? 'venues-card relative z-10' : 'absolute top-1/2 z-0 cursor-pointer'} rounded-3xl overflow-hidden border-2`}
+        style={{
+          width: center ? 'min(540px, 74vw)' : 'min(430px, 58vw)',
+          transform: center ? 'none' : `translate(calc(-50% ${side === 'left' ? '-' : '+'} min(235px, 42vw)), -50%) scale(.84)`,
+          left: center ? undefined : '50%',
+          marginLeft: center ? undefined : undefined,
+          opacity: center ? 1 : 0.88,
+          filter: center ? 'none' : 'saturate(.8) brightness(.85)',
+          borderColor: center ? '#f5c518' : 'rgba(255,255,255,.25)',
+          background: `linear-gradient(180deg, ${v.color}40, rgba(5,8,25,.92)), linear-gradient(180deg,#16215c,#080d2a)`,
+          boxShadow: center ? `0 14px 44px rgba(0,0,0,.65), 0 0 34px ${v.color}55` : '0 10px 30px rgba(0,0,0,.6)',
+          transition: 'all .3s ease',
+        }}
+      >
+        <div className="venues-cardpad p-4 text-center relative">
+          {vLocked && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1" style={{ background: 'rgba(0,0,0,.78)' }}>
+              <div className="w-14 h-14 rounded-full flex items-center justify-center border-2 border-yellow-400" style={{ background: 'radial-gradient(circle at 35% 30%, #475569, #0f172a)' }}>
+                <Lock size={28} className="text-yellow-300" />
+              </div>
+              <div className="font-black text-sm">Membuka di {v.trophyReq} 🏆</div>
+              <div className="text-xs text-white/60">Trofi Anda: {player.trophies}</div>
+            </div>
+          )}
+          {/* cincin ruangan */}
+          <div className="absolute top-2 right-2 flex flex-col items-center" title={gotRing ? 'Cincin juara didapat' : 'Menang di ruangan ini untuk cincin juara'}>
+            <span className="text-3xl leading-none" style={{ filter: gotRing ? 'drop-shadow(0 0 7px rgba(245,197,24,.95))' : 'grayscale(1) opacity(.45)' }}>💍</span>
+            <span className={`text-[8px] font-black ${gotRing ? 'text-yellow-300' : 'text-white/45'}`}>{gotRing ? 'CINCIN ✓' : 'CINCIN'}</span>
+          </div>
+          <div className="text-[10px] font-bold tracking-[.35em] text-white/60">ISTANA VIRTUAL</div>
+          <div className="venue-name font-cinzel font-black text-3xl sm:text-4xl" style={{ color: v.color === '#dc2626' ? '#fca5a5' : '#fff', textShadow: `0 2px 0 #000, 0 0 22px ${v.color}` }}>
+            {v.name}
+          </div>
+          <div className="venue-sub font-black text-lg text-yellow-300">{v.sub}</div>
+          <div className="venue-stats flex items-center justify-center gap-3 mt-2 text-xs font-bold">
+            <span className="bg-black/50 rounded-lg px-2 py-1">Menang: {player.wins} 🏆</span>
+            <span className="bg-yellow-500 text-black rounded-lg px-2 py-1">{player.trophies}/100 🏆</span>
+            <span className="bg-black/50 rounded-lg px-2 py-1">Kalah: {player.losses}</span>
+          </div>
+          <div className="venue-info mt-3 rounded-xl p-3 border border-white/15" style={{ background: 'rgba(0,0,0,.42)' }}>
+            <div className="venue-reward font-black text-xl">Hadiah: {formatCoins(v.reward)} 🪙</div>
+            <div className="font-black mt-1">Biaya masuk: {formatCoins(v.entry)} 🪙</div>
+            <div className="text-xs text-white/55 mt-0.5">🤖 {v.desc}</div>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   return (
-    <div className="venues-root w-full min-h-full flex flex-col" style={{ background: 'radial-gradient(ellipse at 50% -10%, #1e3a8a 0%, #0a1440 45%, #04081f 100%)' }}>
+    <div className="venues-root relative w-full min-h-full flex flex-col overflow-hidden" style={{ backgroundImage: "linear-gradient(180deg, rgba(2,10,45,.55), rgba(2,10,45,.35) 45%, rgba(2,6,30,.72)), url('/menu-bg.webp')", backgroundSize: 'cover', backgroundPosition: 'center' }}>
+      {/* bola besar dekorasi latar meja biru */}
+      <div className="absolute -right-10 -top-8 opacity-70 pointer-events-none rotate-12"><BallIcon n={8} size={150} /></div>
+      <div className="absolute -left-12 bottom-6 opacity-60 pointer-events-none -rotate-12"><BallIcon n={9} size={130} /></div>
+      <div className="absolute right-[16%] bottom-2 opacity-50 pointer-events-none hidden sm:block"><BallIcon n={1} size={74} /></div>
+      <div className="relative z-10 flex flex-col min-h-full">
       <TopBar compact />
       <div className="venues-title flex items-center gap-2 px-3 mt-2">
         <button onClick={() => setScreen('menu')} className="btn-glossy w-10 h-10 rounded-xl flex items-center justify-center border border-white/25" style={{ background: 'linear-gradient(180deg,#ef4444,#991b1b)' }}>
           <ArrowLeft size={20} strokeWidth={3} />
         </button>
-        <h2 className="font-black text-lg">⚔️ Main 1 lawan 1</h2>
+        <h2 className="font-black text-lg" style={{ textShadow: '0 2px 6px #000' }}>⚔️ Main 1 lawan 1</h2>
         <div className="flex-1" />
-        <CurrencyPill icon={<span>🪙</span>} value={formatCoins(player.coins)} color="#f5c518" />
       </div>
 
-      {/* venue carousel */}
-      <div className="venues-body flex-1 flex flex-col items-center justify-center px-3 py-2 max-w-3xl mx-auto w-full">
-        <div className="venues-cardwrap flex items-center gap-2 w-full justify-center">
-          <button onClick={() => setSel((sel + VENUES.length - 1) % VENUES.length)} className="venues-arrow btn-glossy w-10 h-16 rounded-xl border border-white/25 text-2xl font-black" style={{ background: 'rgba(255,255,255,.08)' }}>‹</button>
-          <div className="venues-card flex-1 max-w-md rounded-2xl overflow-hidden border-2 border-yellow-500/70" style={{ background: `linear-gradient(180deg, ${venue.color}33, rgba(5,8,25,.9)), linear-gradient(180deg,#16215c,#080d2a)`, boxShadow: `0 10px 40px ${venue.color}44` }}>
-            <div className="venues-cardpad p-4 text-center relative">
-              {locked && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1" style={{ background: 'rgba(0,0,0,.72)' }}>
-                  <Lock size={36} className="text-white/80" />
-                  <div className="font-black text-sm">Membuka di {venue.trophyReq} 🏆</div>
-                  <div className="text-xs text-white/60">Trofi Anda: {player.trophies}</div>
-                </div>
-              )}
-              <div className="text-xs font-bold tracking-[.3em] text-white/60">DOWNTOWN</div>
-              <div className="venue-name font-cinzel font-black text-3xl sm:text-4xl" style={{ color: venue.color === '#dc2626' ? '#fca5a5' : '#fff', textShadow: `0 2px 0 #000, 0 0 20px ${venue.color}` }}>
-                {venue.name}
-              </div>
-              <div className="venue-sub font-black text-lg text-yellow-300">{venue.sub}</div>
-              <div className="venue-stats flex items-center justify-center gap-4 mt-2 text-xs font-bold">
-                <span className="bg-black/50 rounded-lg px-2 py-1">Menang: {player.wins} 🏆</span>
-                <span className="bg-yellow-500 text-black rounded-lg px-2 py-1">{player.trophies}/100 🏆</span>
-                <span className="bg-black/50 rounded-lg px-2 py-1">Kalah: {player.losses}</span>
-              </div>
-              <div className="venue-info mt-3 rounded-xl p-3 border border-white/15" style={{ background: 'rgba(0,0,0,.4)' }}>
-                <div className="venue-reward font-black text-xl">Hadiah: {formatCoins(venue.reward)} 🪙</div>
-                <div className="text-sm text-white/70 font-semibold mt-1 flex items-center justify-center gap-1"><Users size={14} /> Pemain Online: {venue.online.toLocaleString('id-ID')}</div>
-                <div className="font-black mt-1">Biaya masuk: {formatCoins(venue.entry)} 🪙</div>
-                <div className="text-xs text-white/50">{venue.desc}</div>
-              </div>
-            </div>
-          </div>
-          <button onClick={() => setSel((sel + 1) % VENUES.length)} className="venues-arrow btn-glossy w-10 h-16 rounded-xl border border-white/25 text-2xl font-black" style={{ background: 'rgba(255,255,255,.08)' }}>›</button>
+      {/* carousel ruangan: kartu tengah besar, kiri kanan sebagian terlihat */}
+      <div className="venues-body flex-1 flex flex-col items-center justify-center px-3 py-2 w-full">
+        <div className="venues-cardwrap relative flex items-center justify-center w-full">
+          {card(prev, 'left')}
+          {card(venue, 'center')}
+          {card(next, 'right')}
+          <button onClick={() => setSel((sel + VENUES.length - 1) % VENUES.length)} aria-label="Ruangan sebelumnya" className="venues-arrow btn-glossy z-20 w-10 h-16 rounded-xl border border-white/30 text-2xl font-black" style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', background: 'rgba(5,10,35,.75)' }}>‹</button>
+          <button onClick={() => setSel((sel + 1) % VENUES.length)} aria-label="Ruangan berikutnya" className="venues-arrow btn-glossy z-20 w-10 h-16 rounded-xl border border-white/30 text-2xl font-black" style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', background: 'rgba(5,10,35,.75)' }}>›</button>
         </div>
 
-        {/* dots */}
-        <div className="venues-dots flex gap-1.5 mt-2">
-          {VENUES.map((_, i) => (
-            <button key={i} onClick={() => setSel(i)} className="rounded-full transition-all" style={{ width: i === sel ? 22 : 9, height: 9, background: i === sel ? '#f5c518' : 'rgba(255,255,255,.25)' }} />
+        <div className="venues-dots flex gap-1.5 mt-2 relative z-10">
+          {VENUES.map((v, i) => (
+            <button key={v.id} onClick={() => setSel(i)} aria-label={v.name} className="rounded-full transition-all" style={{ width: i === sel ? 22 : 9, height: 9, background: i === sel ? '#f5c518' : 'rgba(255,255,255,.3)', boxShadow: '0 1px 4px rgba(0,0,0,.6)' }} />
           ))}
         </div>
 
@@ -72,19 +112,199 @@ export function VenuesScreen() {
           onClick={() => {
             if (locked) { showToast(`Butuh ${venue.trophyReq} trofi untuk membuka!`); return; }
             if (!afford) { showToast('Koin tidak cukup! Klaim imbalan gratis dulu.'); setScreen('rewards'); return; }
-            const bots = ['Komputer', 'Bima Sakti', 'Sinta Dewi', 'Gatot Kaca', 'Raja Tega'];
-            const avs = ['🤖', '🦁', '🦊', '🐯', '🤴'];
-            const bi = Math.floor(Math.random() * bots.length);
-            startGame({ mode: 'vsAI', venueId: venue.id, botName: bots[bi], botAvatar: avs[bi], botSkill: Math.min(0.9, botSkill), entry: venue.entry, reward: venue.reward, xpReward: 50 + sel * 25 });
+            setMatching(true);
           }}
           disabled={locked}
-          className="venues-play btn-glossy mt-3 rounded-2xl px-10 py-3.5 font-black text-xl border-2 border-green-300 flex items-center gap-2 disabled:opacity-40"
+          className="venues-play btn-glossy relative z-10 mt-3 rounded-2xl px-10 py-3.5 font-black text-xl border-2 border-green-300 flex items-center gap-2 disabled:opacity-40"
           style={{ background: 'linear-gradient(180deg,#4ade80,#15803d)', boxShadow: '0 4px 0 rgba(0,0,0,.45), 0 8px 28px rgba(34,197,94,.45)' }}
         >
           <Play size={22} /> MAIN SEKARANG
         </button>
-        <div className="venues-note text-[11px] text-white/50 mt-1.5">Menangkan semua trofi untuk mendapatkan cincin juara 💍</div>
+        <div className="venues-note relative z-10 text-[11px] text-white/65 mt-1.5 font-semibold" style={{ textShadow: '0 1px 4px #000' }}>Menangkan semua trofi untuk mendapatkan cincin juara 💍</div>
       </div>
+      </div>
+      {matching && (
+        <MatchmakingOverlay
+          venueName={`${venue.name} • ${venue.sub}`}
+          reward={venue.reward}
+          entry={venue.entry}
+          baseLevel={Math.max(1, player.level + sel)}
+          onCancel={() => setMatching(false)}
+          onReady={(bot) => {
+            setMatching(false);
+            startGame({ mode: 'vsAI', venueId: venue.id, botName: bot.name, botAvatar: bot.avatar, botSkill: Math.min(0.9, botSkill), entry: venue.entry, reward: venue.reward, xpReward: 50 + sel * 25 });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ================= MEMILIH LAWAN (komputer) =================
+const BOT_POOL: { name: string; avatar: string; country: string }[] = [
+  { name: 'Bima Sakti', avatar: '🦁', country: 'ID' },
+  { name: 'Sinta Dewi', avatar: '🦊', country: 'ID' },
+  { name: 'Gatot Kaca', avatar: '🐯', country: 'ID' },
+  { name: 'Raja Tega', avatar: '🤴', country: 'ID' },
+  { name: 'Dewi Lestari', avatar: '🦋', country: 'ID' },
+  { name: 'Arjuna Wira', avatar: '🦅', country: 'ID' },
+  { name: 'Putri Ayu', avatar: '🐰', country: 'ID' },
+  { name: 'Rangga Saputra', avatar: '🐺', country: 'ID' },
+  { name: 'Nadia Putri', avatar: '🐱', country: 'MY' },
+  { name: 'Fajar Nugroho', avatar: '🦉', country: 'ID' },
+  { name: 'Laras Wulandari', avatar: '🦢', country: 'ID' },
+  { name: 'Bagas Pratama', avatar: '🐻', country: 'SG' },
+  { name: 'Ratu Bilqis', avatar: '👸', country: 'ID' },
+  { name: 'Yusuf Hamka', avatar: '🦌', country: 'ID' },
+  { name: 'Intan Permata', avatar: '💎', country: 'ID' },
+  { name: 'Dimas Aditya', avatar: '🐲', country: 'ID' },
+];
+
+function MatchmakingOverlay({ venueName, reward, entry, baseLevel, onCancel, onReady }: {
+  venueName: string; reward: number; entry: number; baseLevel: number;
+  onCancel: () => void; onReady: (bot: { name: string; avatar: string }) => void;
+}) {
+  const { player } = useGame();
+  const [phase, setPhase] = useState<'search' | 'locked' | 'pot' | 'count'>('search');
+  const [idx, setIdx] = useState(() => Math.floor(Math.random() * BOT_POOL.length));
+  const [count, setCount] = useState(3);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const doneRef = useRef(false);
+  const idxRef = useRef(idx);
+  idxRef.current = idx;
+  const bot = BOT_POOL[idx];
+  const botLevel = Math.max(1, baseLevel + ((idx * 7) % 5) - 2);
+  const myCountry = COUNTRIES.find(c => c.code === player.country) || COUNTRIES[0];
+  const botCountry = COUNTRIES.find(c => c.code === bot.country) || COUNTRIES[0];
+
+  useEffect(() => {
+    // kandidat berganti cepat lalu melambat, terkunci, hitung mundur, masuk meja
+    let delay = 80;
+    let elapsed = 0;
+    const step = () => {
+      if (doneRef.current) return;
+      elapsed += delay;
+      if (elapsed >= 2300) {
+        setPhase('locked');
+        onCollideSound(0.55);
+        timers.current.push(setTimeout(() => {
+          if (doneRef.current) return;
+          // koin taruhan mengalir dari kedua pemain ke pot tengah
+          setPhase('pot');
+          [0, 130, 260, 390, 520].forEach((d, i) => timers.current.push(setTimeout(() => { if (!doneRef.current) onCollideSound(0.22 + i * 0.05); }, d)));
+          timers.current.push(setTimeout(() => {
+          if (doneRef.current) return;
+          setPhase('count');
+          onCollideSound(0.4);
+          let c = 3;
+          setCount(c);
+          const tick = () => {
+            if (doneRef.current) return;
+            c -= 1;
+            if (c <= 0) {
+              onCueSound(0.65);
+              doneRef.current = true;
+              onReady({ name: BOT_POOL[idxRef.current].name, avatar: BOT_POOL[idxRef.current].avatar });
+              return;
+            }
+            setCount(c);
+            onCollideSound(0.4);
+            timers.current.push(setTimeout(tick, 650));
+          };
+          timers.current.push(setTimeout(tick, 650));
+          }, 1150));
+        }, 850));
+        return;
+      }
+      setIdx(i => {
+        let n = Math.floor(Math.random() * BOT_POOL.length);
+        if (n === i) n = (n + 1) % BOT_POOL.length;
+        idxRef.current = n;
+        return n;
+      });
+      delay = Math.min(340, delay * 1.16);
+      timers.current.push(setTimeout(step, delay));
+    };
+    timers.current.push(setTimeout(step, delay));
+    const saved = timers.current;
+    return () => { doneRef.current = true; saved.forEach(clearTimeout); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const cancel = () => { doneRef.current = true; timers.current.forEach(clearTimeout); onCancel(); };
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-3 overflow-hidden" style={{ background: 'radial-gradient(ellipse at 50% 30%, #1e3a8a 0%, #0a1440 55%, #04081f 100%)' }}>
+      {/* sinar berputar */}
+      <div className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none match-rays" style={{ width: '160vmax', height: '160vmax', background: 'repeating-conic-gradient(from 0deg, rgba(245,197,24,.07) 0deg 6deg, transparent 6deg 14deg)', maskImage: 'radial-gradient(circle, #000 0%, transparent 55%)', WebkitMaskImage: 'radial-gradient(circle, #000 0%, transparent 55%)' }} />
+      <div className="relative text-center">
+        <div className="font-cinzel font-black text-2xl sm:text-3xl text-gold-grad">
+          {phase === 'search' ? 'Mencari Lawan...' : phase === 'locked' ? 'Lawan Ditemukan!' : phase === 'pot' ? 'Taruhan Masuk Pot!' : 'Bersiap!'}
+        </div>
+        <div className="text-xs sm:text-sm font-bold text-white/70 mt-1">{venueName} • Hadiah {formatCoins(reward)} 🪙 • Biaya masuk {formatCoins(entry)} 🪙</div>
+        <div className="text-[10px] font-bold text-cyan-300/90 mt-0.5">🤖 Lawan komputer</div>
+      </div>
+
+      <div className="relative flex items-stretch justify-center gap-2 sm:gap-4 mt-4 w-full max-w-2xl">
+        {/* pemain */}
+        <div className="flex-1 max-w-[240px] rounded-3xl border-[3px] border-cyan-400 p-3 text-center" style={{ background: 'linear-gradient(180deg, rgba(14,60,110,.9), rgba(5,15,45,.95))', boxShadow: '0 0 30px rgba(34,211,238,.35)' }}>
+          <div className="relative w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-2xl overflow-hidden border-[3px] border-yellow-400 flex items-center justify-center text-5xl" style={{ background: 'linear-gradient(180deg,#1e3a8a,#0a1a4a)' }}>
+            {player.avatar ? <img src={player.avatar} alt="" className="w-full h-full object-cover" /> : <span>{player.profileEmoji || '🤴'}</span>}
+          </div>
+          <div className="font-black text-base sm:text-lg mt-2 truncate">{player.name}</div>
+          <div className="flex items-center justify-center gap-1.5 mt-1">
+            <span className="text-[11px] font-black bg-yellow-500 text-black rounded-full px-2 py-0.5">⭐ Lv.{player.level}</span>
+            <span className="text-[11px] font-bold text-white/80">{myCountry.flag} {myCountry.name}</span>
+          </div>
+        </div>
+
+        {/* VS / hitung mundur */}
+        <div className="flex flex-col items-center justify-center shrink-0 w-16 sm:w-24">
+          {phase === 'count' ? (
+            <div key={count} className="match-count font-cinzel font-black text-6xl sm:text-7xl text-gold-grad">{count}</div>
+          ) : phase === 'pot' ? (
+            <div className="relative flex flex-col items-center">
+              {/* koin mengalir dari kiri dan kanan ke pot tengah */}
+              {[0, 1, 2, 3].map(i => (
+                <span key={`l${i}`} className="match-coin-left absolute text-xl sm:text-2xl" style={{ animationDelay: `${i * 0.13}s`, top: -6 + (i % 2) * 14 }}>🪙</span>
+              ))}
+              {[0, 1, 2, 3].map(i => (
+                <span key={`r${i}`} className="match-coin-right absolute text-xl sm:text-2xl" style={{ animationDelay: `${0.06 + i * 0.13}s`, top: -6 + (i % 2) * 14 }}>🪙</span>
+              ))}
+              <div className="match-pot-pop rounded-2xl border-2 border-yellow-400 px-3 py-1.5 text-center" style={{ background: 'linear-gradient(180deg,#3a2a05,#14102a)', boxShadow: '0 0 26px rgba(245,197,24,.55)' }}>
+                <div className="text-[9px] font-black tracking-[.25em] text-yellow-200">POT</div>
+                <div className="font-black text-yellow-300 text-lg sm:text-2xl leading-none whitespace-nowrap">🪙 {formatCoins(reward)}</div>
+                <div className="text-[10px] font-bold text-white/70 mt-0.5 whitespace-nowrap">-{formatCoins(entry)} + -{formatCoins(entry)}</div>
+              </div>
+            </div>
+          ) : (
+            <div className={`font-cinzel font-black italic text-4xl sm:text-6xl ${phase === 'locked' ? 'match-vs-pop' : ''}`} style={{ color: '#fff', textShadow: '0 0 18px rgba(245,197,24,.9), 0 3px 0 #7a5200' }}>VS</div>
+          )}
+          {phase === 'search' && (
+            <div className="flex gap-1 mt-3">
+              {[0, 1, 2].map(i => <span key={i} className="match-dot w-2.5 h-2.5 rounded-full bg-yellow-400" style={{ animationDelay: `${i * 0.18}s` }} />)}
+            </div>
+          )}
+          {phase === 'locked' && <div className="text-2xl mt-2">🔒</div>}
+        </div>
+
+        {/* lawan berganti-ganti */}
+        <div key={phase === 'search' ? idx : 'locked'} className={`flex-1 max-w-[240px] rounded-3xl border-[3px] p-3 text-center ${phase === 'search' ? 'match-card-in' : 'match-locked'}`} style={{ borderColor: phase === 'search' ? 'rgba(255,255,255,.35)' : '#f5c518', background: 'linear-gradient(180deg, rgba(110,25,25,.9), rgba(45,5,15,.95))', boxShadow: phase === 'search' ? 'none' : '0 0 34px rgba(245,197,24,.5)' }}>
+          <div className="relative w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-2xl overflow-hidden border-[3px] flex items-center justify-center text-5xl" style={{ borderColor: phase === 'search' ? 'rgba(255,255,255,.4)' : '#f5c518', background: 'linear-gradient(180deg,#5e1a1a,#2a0505)' }}>
+            <span style={{ filter: phase === 'search' ? 'saturate(.9)' : 'none' }}>{bot.avatar}</span>
+          </div>
+          <div className="font-black text-base sm:text-lg mt-2 truncate">{phase === 'search' ? bot.name : bot.name}</div>
+          <div className="flex items-center justify-center gap-1.5 mt-1">
+            <span className="text-[11px] font-black bg-yellow-500 text-black rounded-full px-2 py-0.5">⭐ Lv.{botLevel}</span>
+            <span className="text-[11px] font-bold text-white/80">{botCountry.flag} {botCountry.name}</span>
+          </div>
+        </div>
+      </div>
+
+      <button onClick={cancel} className="btn-glossy relative mt-5 rounded-2xl px-8 py-3 font-black text-base border-2 border-red-300 flex items-center gap-2" style={{ background: 'linear-gradient(180deg,#ef4444,#991b1b)', boxShadow: '0 4px 0 rgba(0,0,0,.45)' }}>
+        <X size={18} strokeWidth={3} /> BATAL
+      </button>
+      <div className="relative text-[11px] text-white/50 font-semibold mt-2">Biaya masuk baru dipotong saat pertandingan dimulai</div>
     </div>
   );
 }

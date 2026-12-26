@@ -4,6 +4,7 @@ import PoolTable, { PoolTableHandle, HudState } from './PoolTable';
 import { useGame } from '../store/GameContext';
 import { CUES, TABLES, formatCoins } from '../data/gameData';
 import { BallIcon, OrientationToggle } from './shared';
+import { COUNTRIES } from './Profile';
 import { onWinSound } from '../game/engine';
 
 const CHAT_LINES = ['Semoga beruntung! 🍀', 'Tembakan bagus! 👏', 'Wah, hampir masuk!', 'Giliranmu, tunjukkan skillmu! 🎱', 'Main yang sportif ya! 🤝', 'Istana Virtual memang seru! 👑'];
@@ -331,6 +332,9 @@ export default function GameScreen() {
           reward={isPractice ? 25 : cfg.reward}
           xp={isPractice ? 25 : cfg.xpReward}
           isPractice={isPractice}
+          botName={cfg.botName}
+          botAvatar={cfg.botAvatar}
+          botLevel={cfg.mode === 'event' ? (cfg.level || 1) : 1}
           onReplay={handleReplay}
           onMenu={() => setScreen(isPractice ? 'menu' : cfg.mode === 'event' ? 'event' : 'venues')}
         />
@@ -470,55 +474,101 @@ function SpinPicker({ spin, onChange }: { spin: { x: number; y: number }; onChan
 }
 
 // ---------- winner overlay ----------
-function WinnerOverlay({ won, reason, reward, xp, isPractice, onReplay, onMenu }: {
-  won: boolean; reason: string; reward: number; xp: number; isPractice: boolean; onReplay: () => void; onMenu: () => void;
+function WinnerOverlay({ won, reason, reward, xp, isPractice, botName, botAvatar, botLevel, onReplay, onMenu }: {
+  won: boolean; reason: string; reward: number; xp: number; isPractice: boolean;
+  botName: string; botAvatar: string; botLevel: number;
+  onReplay: () => void; onMenu: () => void;
 }) {
   const { player } = useGame();
+  const myCountry = COUNTRIES.find(c => c.code === player.country) || COUNTRIES[0];
+  const coinsWon = won ? reward : 10;
+  const xpWon = won ? xp : 10;
+
+  const side = (opts: { name: string; level: number; isWinner: boolean; photo?: string; emoji: string; country?: string }) => (
+    <div className="flex flex-col items-center min-w-0" style={{ opacity: opts.isWinner ? 1 : 0.82 }}>
+      <div className="relative">
+        {opts.isWinner && <div className="winner-crown absolute -top-7 left-1/2 -translate-x-1/2 text-3xl sm:text-4xl z-10" style={{ filter: 'drop-shadow(0 3px 6px rgba(0,0,0,.6))' }}>👑</div>}
+        <div className="winner-avatar relative w-20 h-20 sm:w-28 sm:h-28 rounded-3xl overflow-hidden flex items-center justify-center text-5xl sm:text-6xl border-[3px]"
+          style={{
+            borderColor: opts.isWinner ? '#f5c518' : 'rgba(255,255,255,.35)',
+            background: 'linear-gradient(180deg,#1e3a8a,#0a1a4a)',
+            boxShadow: opts.isWinner ? '0 0 34px rgba(245,197,24,.75), 0 10px 24px rgba(0,0,0,.6)' : '0 10px 24px rgba(0,0,0,.6)',
+            filter: opts.isWinner ? 'none' : 'saturate(.6)',
+          }}>
+          {opts.photo ? <img src={opts.photo} alt="" className="w-full h-full object-cover" /> : <span>{opts.emoji}</span>}
+        </div>
+        {/* bintang level */}
+        <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-full px-2 py-0.5 border border-yellow-200 whitespace-nowrap" style={{ background: 'linear-gradient(180deg,#f5c518,#b8860b)', boxShadow: '0 3px 8px rgba(0,0,0,.55)' }}>
+          <span className="text-[11px] leading-none">⭐</span>
+          <span className="text-[11px] font-black text-black leading-none">Lv.{opts.level}</span>
+        </div>
+      </div>
+      <div className="font-black text-sm sm:text-lg mt-3.5 truncate max-w-[130px] sm:max-w-[180px]" style={{ textShadow: '0 2px 6px #000' }}>{opts.name}</div>
+      {opts.country && <div className="text-[11px] font-bold text-white/75" style={{ textShadow: '0 1px 4px #000' }}>{opts.country}</div>}
+      {opts.isWinner && <div className="mt-1 text-[10px] font-black tracking-widest text-yellow-300" style={{ textShadow: '0 1px 5px #000' }}>🏆 PEMENANG</div>}
+    </div>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto" style={{ background: 'rgba(2,6,24,.85)', backdropFilter: 'blur(6px)' }}>
+    <div className="fixed inset-0 z-50 overflow-hidden flex flex-col" style={{ background: 'radial-gradient(ellipse at 50% 18%, #7a5200 0%, #3a2a05 34%, #14102a 62%, #04081f 100%)' }}>
+      {/* latar sinar emas berputar */}
+      <div className="winner-rays absolute left-1/2 top-[30%] rounded-full pointer-events-none" style={{ width: '170vmax', height: '170vmax', background: 'repeating-conic-gradient(from 0deg, rgba(255,210,80,.20) 0deg 5deg, transparent 5deg 13deg)', maskImage: 'radial-gradient(circle, #000 0%, transparent 58%)', WebkitMaskImage: 'radial-gradient(circle, #000 0%, transparent 58%)' }} />
+      <div className="absolute left-1/2 top-[30%] -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none" style={{ width: '72vmin', height: '72vmin', background: 'radial-gradient(circle, rgba(255,225,140,.5) 0%, rgba(245,197,24,.18) 45%, transparent 70%)' }} />
       {won && <div className="absolute inset-0 overflow-hidden pointer-events-none">
         {Array.from({ length: 30 }).map((_, i) => (
           <div key={i} className="absolute top-0" style={{ left: `${(i * 37) % 100}%`, width: 8, height: 12, background: ['#f5c518', '#ef4444', '#22c55e', '#3b82f6', '#e879f9'][i % 5], animation: `confetti-fall ${2 + (i % 4)}s linear infinite`, animationDelay: `${(i % 10) * 0.25}s` }} />
         ))}
       </div>}
-      <div className="relative w-full max-w-md rounded-3xl overflow-hidden border-[3px] my-auto" style={{ borderColor: won ? '#f5c518' : '#64748b', background: 'linear-gradient(180deg,#1c2658 0%,#0a1138 60%,#060a28 100%)', boxShadow: won ? '0 0 60px rgba(245,197,24,.4)' : '0 20px 60px rgba(0,0,0,.7)' }}>
-        <div className="text-center pt-5 pb-2 px-4">
-          <div className="text-5xl mb-1">{won ? '🏆' : '😞'}</div>
-          <div className={`font-cinzel font-black text-3xl sm:text-4xl ${won ? 'text-gold-grad' : 'text-slate-300'}`}>{won ? 'MENANG!' : 'KALAH'}</div>
-          <div className="text-white/70 text-sm mt-1 font-semibold">{reason}</div>
-        </div>
-        <div className="flex items-center justify-center gap-3 px-6 py-3">
-          <div className="flex flex-col items-center">
-            <div className="text-4xl">🤴</div>
-            <div className="text-xs font-black">{player.name}</div>
-            <div className="text-[10px] text-cyan-300 font-bold">Level {player.level}</div>
+
+      <div className="winner-rise relative flex-1 flex flex-col items-center justify-center px-3 pt-4 pb-2 min-h-0">
+        <div className="winner-title font-cinzel font-black text-4xl sm:text-6xl text-gold-grad text-center leading-none">{won ? 'Pemenang' : 'Kalah'}</div>
+        <div className="text-white/85 text-xs sm:text-sm mt-1.5 font-bold text-center" style={{ textShadow: '0 1px 5px #000' }}>{reason}</div>
+
+        <div className="winner-vs-row flex items-start justify-center gap-3 sm:gap-8 mt-7 sm:mt-9 w-full max-w-2xl">
+          {side({ name: player.name, level: player.level, isWinner: won, photo: player.avatar || undefined, emoji: player.profileEmoji || '🤴', country: `${myCountry.flag} ${myCountry.name}` })}
+          <div className="flex flex-col items-center pt-6 sm:pt-9 shrink-0">
+            <div className="font-cinzel font-black italic text-4xl sm:text-6xl" style={{ color: '#fff', textShadow: '0 0 20px rgba(245,197,24,.95), 0 3px 0 #7a5200' }}>VS</div>
           </div>
-          <div className="font-black text-2xl italic px-3 py-1 rounded-lg" style={{ background: won ? 'linear-gradient(180deg,#f5c518,#b8860b)' : 'linear-gradient(180deg,#64748b,#334155)', color: won ? '#000' : '#fff', textShadow: won ? 'none' : '0 1px 0 #000' }}>VS</div>
-          <div className="flex flex-col items-center opacity-80">
-            <div className="text-4xl">🤖</div>
-            <div className="text-xs font-black">Lawan</div>
-          </div>
+          {side({ name: botName, level: botLevel, isWinner: !won, emoji: botAvatar })}
         </div>
-        <div className="mx-4 rounded-2xl p-3 border border-yellow-500/40" style={{ background: 'rgba(0,0,0,.4)' }}>
-          <div className="flex items-center justify-center gap-6">
-            <div className="text-center">
-              <div className="text-2xl">🪙</div>
-              <div className="font-black text-yellow-300 text-lg">+{formatCoins(won ? reward : 10)}</div>
-              <div className="text-[10px] text-white/60 font-bold">KOIN</div>
+
+        {/* hadiah di kiri bawah pemain */}
+        <div className="winner-reward w-full max-w-2xl flex mt-4 sm:mt-5">
+          <div className="rounded-2xl px-3 py-2 border border-yellow-500/50" style={{ background: 'rgba(0,0,0,.5)', boxShadow: '0 6px 18px rgba(0,0,0,.5)' }}>
+            <div className="text-[9px] font-black tracking-widest text-yellow-200/90">HADIAH KAMU</div>
+            <div className="flex items-center gap-3 sm:gap-4 mt-0.5">
+              <span className="font-black text-yellow-300 text-sm sm:text-base whitespace-nowrap">🪙 +{formatCoins(coinsWon)}</span>
+              {won && !isPractice && <span className="font-black text-green-300 text-sm sm:text-base whitespace-nowrap">🏆 +1 Trofi</span>}
+              <span className="font-black text-cyan-300 text-sm sm:text-base whitespace-nowrap">⭐ +{xpWon} XP</span>
             </div>
-            <div className="text-center">
-              <div className="text-2xl">⭐</div>
-              <div className="font-black text-cyan-300 text-lg">+{won ? xp : 10} XP</div>
-              <div className="text-[10px] text-white/60 font-bold">PENGALAMAN</div>
-            </div>
-            {won && !isPractice && <div className="text-center"><div className="text-2xl">🏆</div><div className="font-black text-green-300 text-lg">+1</div><div className="text-[10px] text-white/60 font-bold">TROFI</div></div>}
           </div>
         </div>
-        <div className="flex gap-2 p-4">
-          <button onClick={onMenu} className="btn-glossy flex-1 rounded-xl py-3 font-black border-2 border-white/30" style={{ background: 'linear-gradient(180deg,#64748b,#334155)' }}>
-            {isPractice ? 'Menu' : 'Lanjut'}
+      </div>
+
+      {/* meja biru di bawah */}
+      <div className="winner-table relative shrink-0 pointer-events-none" style={{ height: '24vh', minHeight: 110 }}>
+        <div className="absolute left-1/2 bottom-0 -translate-x-1/2" style={{ width: 'min(880px, 118vw)', height: '150%', transform: 'translateX(-50%) perspective(420px) rotateX(56deg)', transformOrigin: 'bottom center' }}>
+          <div className="absolute inset-0 rounded-[36px] wood-bg" style={{ boxShadow: '0 -6px 30px rgba(0,0,0,.6)' }} />
+          <div className="absolute felt-bg rounded-[26px] overflow-hidden" style={{ inset: '7% 4.5%' }}>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="font-cinzel font-black tracking-[.25em] text-white/25 text-xl sm:text-3xl">ISTANA VIRTUAL</span>
+            </div>
+          </div>
+          {/* lubang */}
+          {[['2%', '4%'], ['48%', '2%'], ['94%', '4%'], ['2%', '88%'], ['48%', '92%'], ['94%', '88%']].map(([l, t], i) => (
+            <div key={i} className="absolute rounded-full" style={{ left: l, top: t, width: 34, height: 34, transform: 'translate(-50%,-50%)', background: 'radial-gradient(circle at 40% 35%, #2a2a2a, #000 70%)', border: '3px solid rgba(212,175,55,.75)', boxShadow: 'inset 0 4px 8px #000' }} />
+          ))}
+          <div className="absolute" style={{ left: '24%', top: '46%' }}><BallIcon n={0} size={30} /></div>
+          <div className="absolute" style={{ left: '66%', top: '38%' }}><BallIcon n={8} size={30} /></div>
+          <div className="absolute" style={{ left: '72%', top: '58%' }}><BallIcon n={9} size={30} /></div>
+          <div className="absolute" style={{ left: '60%', top: '62%' }}><BallIcon n={1} size={30} /></div>
+        </div>
+        {/* tombol di atas meja */}
+        <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-2.5 px-3 pointer-events-auto">
+          <button onClick={onMenu} className="btn-glossy rounded-2xl px-7 sm:px-10 py-3 font-black text-base sm:text-lg border-2 border-red-300 flex items-center gap-2" style={{ background: 'linear-gradient(180deg,#ef4444,#991b1b)', boxShadow: '0 4px 0 rgba(0,0,0,.5), 0 8px 24px rgba(220,38,38,.45)', textShadow: '0 2px 0 rgba(0,0,0,.4)' }}>
+            <Home size={18} /> Kembali
           </button>
-          <button onClick={onReplay} className="btn-glossy flex-1 rounded-xl py-3 font-black border-2 border-green-300 flex items-center justify-center gap-2" style={{ background: 'linear-gradient(180deg,#4ade80,#15803d)' }}>
+          <button onClick={onReplay} className="btn-glossy rounded-2xl px-7 sm:px-10 py-3 font-black text-base sm:text-lg border-2 border-green-300 flex items-center gap-2" style={{ background: 'linear-gradient(180deg,#4ade80,#15803d)', boxShadow: '0 4px 0 rgba(0,0,0,.5), 0 8px 24px rgba(34,197,94,.45)', textShadow: '0 2px 0 rgba(0,0,0,.4)' }}>
             <RotateCcw size={18} /> Main Lagi
           </button>
         </div>

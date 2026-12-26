@@ -253,3 +253,37 @@ canvas { touch-action: none; }
   .venues-play { margin-top: 6px; padding-top: 7px; padding-bottom: 7px; }
   .venues-body { padding-bottom: 4px; }
 }
+
+/* layar memilih lawan */
+@keyframes match-rays-spin { from { transform: translate(-50%,-50%) rotate(0deg); } to { transform: translate(-50%,-50%) rotate(360deg); } }
+.match-rays { animation: match-rays-spin 40s linear infinite; }
+@keyframes match-card-in { from { transform: translateX(26px) scale(.96); opacity: .35; } to { transform: translateX(0) scale(1); opacity: 1; } }
+.match-card-in { animation: match-card-in .16s ease-out; }
+@keyframes match-locked { 0% { transform: scale(1.09); } 55% { transform: scale(.985); } 100% { transform: scale(1); } }
+.match-locked { animation: match-locked .45s ease-out; }
+@keyframes match-vs-pop { 0% { transform: scale(1.7) rotate(-6deg); } 100% { transform: scale(1) rotate(0); } }
+.match-vs-pop { animation: match-vs-pop .4s ease-out; }
+@keyframes match-count { 0% { transform: scale(1.9); opacity: 0; } 35% { transform: scale(1); opacity: 1; } 100% { transform: scale(.92); opacity: .95; } }
+.match-count { animation: match-count .62s ease-out; }
+@keyframes match-dot { 0%,100% { transform: translateY(0); opacity: .4; } 50% { transform: translateY(-6px); opacity: 1; } }
+.match-dot { animation: match-dot .7s ease-in-out infinite; }
+@keyframes winner-rays-spin { from { transform: translate(-50%,-50%) rotate(0deg); } to { transform: translate(-50%,-50%) rotate(360deg); } }
+.winner-rays { animation: winner-rays-spin 55s linear infinite; }
+@keyframes winner-rise { from { transform: translateY(34px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.winner-rise { animation: winner-rise .55s cubic-bezier(.2,.9,.3,1.2) both; }
+@keyframes winner-crown { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-7px) rotate(4deg); } }
+.winner-crown { animation: winner-crown 1.6s ease-in-out infinite; }
+@keyframes match-coin-left { 0% { transform: translate(-38vw, 10px) scale(.7) rotate(0deg); opacity: 0; } 18% { opacity: 1; } 82% { opacity: 1; } 100% { transform: translate(-12px, 6px) scale(1.05) rotate(300deg); opacity: 0; } }
+.match-coin-left { left: 50%; animation: match-coin-left .72s cubic-bezier(.3,.7,.4,1) both; }
+@keyframes match-coin-right { 0% { transform: translate(38vw, 10px) scale(.7) rotate(0deg); opacity: 0; } 18% { opacity: 1; } 82% { opacity: 1; } 100% { transform: translate(12px, 6px) scale(1.05) rotate(-300deg); opacity: 0; } }
+.match-coin-right { right: 50%; animation: match-coin-right .72s cubic-bezier(.3,.7,.4,1) both; }
+@keyframes match-pot-pop { 0% { transform: scale(.8); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.match-pot-pop { animation: match-pot-pop .5s ease-out .45s both; }
+/* layar pemenang landscape hp pendek: semua muat, meja biru kelihatan */
+@media (max-height: 540px) and (min-width: 720px) {
+  .winner-title { font-size: 34px; }
+  .winner-vs-row { margin-top: 20px; }
+  .winner-avatar { width: 72px; height: 72px; font-size: 44px; }
+  .winner-reward { margin-top: 10px; }
+  .winner-table { height: 21vh !important; min-height: 78px !important; }
+}
