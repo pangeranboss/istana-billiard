@@ -15,6 +15,7 @@ import {
   Medal,
   Menu,
   MousePointer2,
+  Play,
   RotateCcw,
   ShieldCheck,
   ShoppingBag,
@@ -70,12 +71,13 @@ function formatDate(value: string) {
   }
 }
 
-function Modal({ title, eyebrow, children, onClose, wide = false }: {
+function Modal({ title, eyebrow, children, onClose, wide = false, variant = "" }: {
   title: string;
   eyebrow: string;
   children: React.ReactNode;
   onClose: () => void;
   wide?: boolean;
+  variant?: string;
 }) {
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -90,10 +92,10 @@ function Modal({ title, eyebrow, children, onClose, wide = false }: {
     };
   }, [onClose]);
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => {
+    <div className={`modal-backdrop ${variant}`} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <div className={`modal-panel ${wide ? "wide" : ""}`}>
+      <div className={`modal-panel ${wide ? "wide" : ""} ${variant}`}>
         <div className="modal-heading">
           <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>
           <button className="close-button" onClick={onClose} aria-label="Tutup"><X size={20} /></button>
@@ -366,42 +368,72 @@ export default function IstanaVirtual() {
       </footer>
 
       {panel === "menu" && (
-        <Modal title="Pilih Meja Permainan" eyebrow="SELAMAT DATANG DI ISTANA" onClose={() => setPanel(null)} wide>
-          <div className="welcome-line"><span>Halo, <b>{profile.name}</b></span><span><Star size={15} /> {totalStars}/150 bintang tantangan</span></div>
-          <div className="mode-grid">
-            <article className="mode-card practice-card">
-              <div className="mode-icon"><Target size={27} /></div>
-              <span className="eyebrow">TANPA TEKANAN</span>
-              <h3>Latihan Bebas</h3>
-              <p>Seluruh rack, pukulan tanpa batas, skor dan bonus rak bersih. Coba spin sepuasnya.</p>
-              <ul><li><Check size={14} /> 15 bola & rack otomatis</li><li><Check size={14} /> Tidak ada aturan giliran</li></ul>
-              <button className="button gold full" onClick={() => startGame("practice")}>Masuk Meja <ChevronRight size={17} /></button>
-            </article>
-            <article className="mode-card ai-card">
-              <div className="mode-icon"><Swords size={27} /></div>
-              <span className="eyebrow">DUEL 8-BALL</span>
-              <h3>Lawan Komputer</h3>
-              <p>AI mencari sudut, bank shot, dan menguji kandidat dengan simulasi fisika.</p>
-              <div className="difficulty-picker">
-                {(["santai", "pro", "master"] as const).map((level) => <button key={level} className={difficulty === level ? "active" : ""} onClick={() => setDifficulty(level)}>{level}</button>)}
+        <Modal title="Pilih Meja Permainan" eyebrow="SELAMAT DATANG DI ISTANA" onClose={() => setPanel(null)} wide variant="fresh-menu">
+          <div className="fresh-hero">
+            <div className="fresh-topbar">
+              <span className="fresh-player"><i className="fresh-avatar"><Crown size={18} /></i><span><b>{profile.name}</b><small>Lv. {profile.level}</small></span></span>
+              <span className="fresh-pill coin"><Coins size={16} /> {formatCoins(profile.coins)}</span>
+              <span className="fresh-pill star"><Star size={16} /> {totalStars}/150</span>
+            </div>
+            <h3 className="fresh-logo"><span>ISTANA</span><span className="gold-word">VIRTUAL</span></h3>
+            <p className="fresh-tagline">Premium Billiard Club</p>
+            <div className="fresh-table" aria-hidden="true">
+              <div className="fresh-cloth">
+                <span className="fresh-cloth-logo">ISTANA VIRTUAL</span>
+                <i className="fresh-pocket p1" /><i className="fresh-pocket p2" /><i className="fresh-pocket p3" />
+                <i className="fresh-pocket p4" /><i className="fresh-pocket p5" /><i className="fresh-pocket p6" />
+                <i className="fresh-ball b-white" /><i className="fresh-ball b-red">3</i><i className="fresh-ball b-blue">2</i>
+                <i className="fresh-ball b-yellow">9</i><i className="fresh-ball b-black">8</i><i className="fresh-ball b-green">6</i>
+                <i className="fresh-ball b-purple">12</i><i className="fresh-cue" />
               </div>
-              <button className="button gold full" onClick={() => startGame("ai")}>Mulai Duel <ChevronRight size={17} /></button>
+            </div>
+          </div>
+          <div className="fresh-grid">
+            <article className="fresh-card practice-card">
+              <div className="fresh-card-icon mint"><Target size={26} /></div>
+              <div className="fresh-card-body">
+                <h4>Latihan Bebas</h4>
+                <p>Main santai, atur gaya bebasmu. 15 bola &amp; rack otomatis, tanpa aturan giliran.</p>
+                <button className="fresh-card-button" onClick={() => startGame("practice")}>Masuk Meja <ChevronRight size={16} /></button>
+              </div>
             </article>
-            <article className="mode-card challenge-card">
-              <div className="mode-icon"><Medal size={27} /></div>
-              <span className="eyebrow">50 LEVEL · 5 BAB</span>
-              <h3>Tantangan Istana</h3>
-              <p>Target bersih, bank wajib, dan urutan nomor dengan jatah pukulan makin ketat.</p>
-              <div className="challenge-progress"><div><i style={{ width: `${totalStars / 150 * 100}%` }} /></div><span>{totalStars}/150</span></div>
-              <button className="button gold full" onClick={() => startGame("challenge", profile.highestChallenge)}>Lanjut Level {profile.highestChallenge}<ChevronRight size={17} /></button>
-              <button className="text-button" onClick={() => setPanel("levels")}>Lihat semua 50 level</button>
+            <article className="fresh-card ai-card">
+              <div className="fresh-card-icon lavender"><Swords size={26} /></div>
+              <div className="fresh-card-body">
+                <h4>Lawan Komputer</h4>
+                <p>Uji skill lawan AI di duel 8-ball.</p>
+                <div className="difficulty-picker fresh-difficulty">
+                  {(["santai", "pro", "master"] as const).map((level) => <button key={level} className={difficulty === level ? "active" : ""} onClick={() => setDifficulty(level)}>{level}</button>)}
+                </div>
+                <button className="fresh-card-button" onClick={() => startGame("ai")}>Mulai Duel <ChevronRight size={16} /></button>
+              </div>
+            </article>
+            <article className="fresh-card challenge-card">
+              <div className="fresh-card-icon peach"><Trophy size={26} /></div>
+              <div className="fresh-card-body">
+                <h4>Tantangan Level</h4>
+                <p>Selesaikan misi 50 level, naik level dan kumpulkan bintang.</p>
+                <div className="challenge-progress fresh-progress"><div><i style={{ width: `${totalStars / 150 * 100}%` }} /></div><span>{totalStars}/150</span></div>
+                <button className="fresh-card-button" onClick={() => startGame("challenge", profile.highestChallenge)}>Lanjut Level {profile.highestChallenge} <ChevronRight size={16} /></button>
+                <button className="fresh-text-button" onClick={() => setPanel("levels")}>Lihat semua 50 level</button>
+              </div>
+            </article>
+            <article className="fresh-card shop-card">
+              <div className="fresh-card-icon rose"><ShoppingBag size={26} /></div>
+              <div className="fresh-card-body">
+                <h4>Toko Stick dan Meja</h4>
+                <p>Upgrade stick &amp; meja favoritmu. Aktif: {selectedCue.name} · {selectedTable.name}</p>
+                <div className="fresh-shop-actions">
+                  <button className="fresh-card-button" onClick={() => setPanel("cues")}>Stick <ChevronRight size={16} /></button>
+                  <button className="fresh-card-button" onClick={() => setPanel("tables")}>Meja <ChevronRight size={16} /></button>
+                </div>
+              </div>
             </article>
           </div>
-          <div className="menu-equipment">
-            <span>PERLENGKAPAN AKTIF</span>
-            <button onClick={() => setPanel("cues")}><i style={{ background: selectedCue.colors[1] }} /><b>{selectedCue.name}</b><small>Ganti stick</small></button>
-            <button onClick={() => setPanel("tables")}><i style={{ background: selectedTable.cloth }} /><b>{selectedTable.name}</b><small>Ganti meja</small></button>
-          </div>
+          <button className="fresh-main-button" onClick={() => startGame("practice")}>
+            <span className="fresh-play"><Play size={26} fill="currentColor" /></span>
+            MAIN SEKARANG <ChevronRight size={24} /><ChevronRight size={24} className="fresh-chev2" />
+          </button>
         </Modal>
       )}
 
