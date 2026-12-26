@@ -26,11 +26,6 @@ export const MUSIC_TRACKS: MusicTrack[] = [
     icon: '🎧',
     src: '/music/lagu-viral-spotify-2026.mp3',
   },
-  { id: 'santai', name: 'Santai Istana', desc: 'Lembut dan tenang', icon: '🌙' },
-  { id: 'jazz', name: 'Jazz Lounge', desc: 'Bass jalan dan akor hangat', icon: '🎷' },
-  { id: 'piano', name: 'Piano Malam', desc: 'Piano pelan mengalir', icon: '🎹' },
-  { id: 'lofi', name: 'Lofi Santai', desc: 'Beat pelan nan hangat', icon: '☕' },
-  { id: 'semangat', name: 'Semangat Main', desc: 'Ceria dan berenergi', icon: '🔥' },
 ];
 
 export interface MusicState {
@@ -46,9 +41,9 @@ function loadState(): MusicState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<MusicState>;
-      const track = MUSIC_TRACKS.find(t => t.id === s.trackId) ?? MUSIC_TRACKS.find(t => t.id === 'santai');
+      const track = MUSIC_TRACKS.find(t => t.id === s.trackId) ?? MUSIC_TRACKS[0];
       return {
-        trackId: track?.id ?? 'santai',
+        trackId: track?.id ?? 'bergema-sampai-selamanya',
         on: s.on !== false,
         volume: Math.min(1, Math.max(0, typeof s.volume === 'number' ? s.volume : 0.5)),
         mode: s.mode === 'file' ? 'file' : track?.src ? 'bundled' : 'synth',
@@ -56,7 +51,7 @@ function loadState(): MusicState {
       };
     }
   } catch { /* abaikan */ }
-  return { trackId: 'santai', on: true, volume: 0.5, mode: 'synth', fileId: null };
+  return { trackId: 'bergema-sampai-selamanya', on: true, volume: 0.5, mode: 'bundled', fileId: null };
 }
 
 let state: MusicState = loadState();
