@@ -31,7 +31,7 @@ export function MusicControls() {
       </button>
       <div className="mt-2 flex flex-col gap-1.5">
         {MUSIC_TRACKS.map(t => {
-          const active = ms.mode === 'synth' && ms.trackId === t.id;
+          const active = ms.mode !== 'file' && ms.trackId === t.id;
           return (
             <button
               key={t.id}

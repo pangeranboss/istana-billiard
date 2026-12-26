@@ -1,16 +1,24 @@
-// Musik latar instrumental orisinal, disintesis langsung dengan WebAudio.
-// Tidak ada lagu/aset berhak cipta: semua melodi dan akor ditulis sendiri
-// di file ini. Konteks audio terpisah dari suara billiard dan volumenya
-// dibatasi rendah, jadi klik sodok/tabrak/pantulan tetap jelas terdengar.
+// Musik latar: lagu berkas bebas lisensi pilihan pengguna dan instrumental
+// orisinal yang disintesis langsung dengan WebAudio. Konteks audio sintesis
+// terpisah dari suara billiard dan volumenya dibatasi rendah, jadi klik
+// sodok/tabrak/pantulan tetap jelas terdengar.
 
 export interface MusicTrack {
   id: string;
   name: string;
   desc: string;
   icon: string;
+  src?: string; // lagu berkas bawaan; tanpa src berarti sintesis WebAudio
 }
 
 export const MUSIC_TRACKS: MusicTrack[] = [
+  {
+    id: 'bergema-sampai-selamanya',
+    name: 'Bergema Sampai Selamanya',
+    desc: 'Lagu pilihan · bebas lisensi',
+    icon: '🎶',
+    src: '/music/bergema-sampai-selamanya.mp3',
+  },
   { id: 'santai', name: 'Santai Istana', desc: 'Lembut dan tenang', icon: '🌙' },
   { id: 'jazz', name: 'Jazz Lounge', desc: 'Bass jalan dan akor hangat', icon: '🎷' },
   { id: 'piano', name: 'Piano Malam', desc: 'Piano pelan mengalir', icon: '🎹' },
@@ -20,7 +28,7 @@ export const MUSIC_TRACKS: MusicTrack[] = [
 
 export interface MusicState {
   trackId: string; on: boolean; volume: number;
-  mode: 'synth' | 'file'; // lagu bawaan sintesis atau MP3 sendiri dari HP
+  mode: 'synth' | 'bundled' | 'file'; // sintesis, berkas bawaan, atau MP3 sendiri dari HP
   fileId: string | null; // lagu MP3 terpilih di playlist lokal
 }
 
@@ -31,11 +39,12 @@ function loadState(): MusicState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<MusicState>;
+      const track = MUSIC_TRACKS.find(t => t.id === s.trackId) ?? MUSIC_TRACKS.find(t => t.id === 'santai');
       return {
-        trackId: MUSIC_TRACKS.some(t => t.id === s.trackId) ? (s.trackId as string) : 'santai',
+        trackId: track?.id ?? 'santai',
         on: s.on !== false,
         volume: Math.min(1, Math.max(0, typeof s.volume === 'number' ? s.volume : 0.5)),
-        mode: s.mode === 'file' ? 'file' : 'synth',
+        mode: s.mode === 'file' ? 'file' : track?.src ? 'bundled' : 'synth',
         fileId: typeof s.fileId === 'string' ? s.fileId : null,
       };
     }
@@ -319,6 +328,31 @@ function stopMusic() {
   // nada yang sudah terjadwal reda sendiri dalam <0,3 detik
 }
 
+// ---------- lagu berkas bawaan ----------
+let bundledAudio: HTMLAudioElement | null = null;
+
+function stopBundledAudio() {
+  if (bundledAudio) bundledAudio.pause();
+}
+
+function playBundledTrack(trackId: string) {
+  const track = MUSIC_TRACKS.find(t => t.id === trackId && t.src);
+  if (!track?.src) {
+    state = { ...state, mode: 'synth' };
+    save();
+    if (state.on) startMusic();
+    return;
+  }
+  if (!bundledAudio) {
+    bundledAudio = new Audio();
+    bundledAudio.preload = 'auto';
+    bundledAudio.loop = true;
+  }
+  if (!bundledAudio.src.endsWith(track.src)) bundledAudio.src = track.src;
+  bundledAudio.volume = Math.min(0.85, state.volume * 0.85);
+  void bundledAudio.play().catch(() => { /* browser menolak: tunggu klik berikutnya */ });
+}
+
 // ---------- lagu MP3 sendiri dari HP (lokal, tanpa server) ----------
 // File disimpan sebagai Blob di IndexedDB perangkat ini saja dan diputar
 // lewat object URL lokal. Tidak ada unggahan ke server mana pun.
@@ -406,6 +440,7 @@ export async function playUploadedSong(id: string) {
   catch { rec = undefined; }
   if (!rec) return;
   stopMusic();
+  stopBundledAudio();
   stopFileAudio();
   state = { ...state, mode: 'file', fileId: id, on: true };
   save();
@@ -446,6 +481,7 @@ export function initMusicAutoStart() {
     window.removeEventListener('keydown', onFirst);
     if (!state.on) return;
     if (state.mode === 'file' && state.fileId) void playUploadedSong(state.fileId);
+    else if (state.mode === 'bundled') playBundledTrack(state.trackId);
     else startMusic();
   };
   window.addEventListener('pointerdown', onFirst);
@@ -457,21 +493,26 @@ export function setMusicOn(on: boolean) {
   save();
   if (on) {
     if (state.mode === 'file' && state.fileId) resumeFileAudio();
+    else if (state.mode === 'bundled') playBundledTrack(state.trackId);
     else startMusic();
   } else {
     stopMusic();
+    stopBundledAudio();
     if (fileAudio) fileAudio.pause();
   }
 }
 
 export function setMusicTrack(trackId: string) {
-  if (!MUSIC_TRACKS.some(t => t.id === trackId)) return;
-  state = { ...state, trackId, on: true, mode: 'synth' };
+  const track = MUSIC_TRACKS.find(t => t.id === trackId);
+  if (!track) return;
+  state = { ...state, trackId, on: true, mode: track.src ? 'bundled' : 'synth' };
   save();
-  // ganti lagu langsung dari awal pola; MP3 sendiri berhenti
+  // ganti lagu langsung; sumber musik lain berhenti
   stopFileAudio();
   stopMusic();
-  startMusic(); // klik memilih lagu adalah gestur pengguna
+  stopBundledAudio();
+  if (track.src) playBundledTrack(track.id);
+  else startMusic(); // klik memilih lagu adalah gestur pengguna
   void started;
 }
 
@@ -482,4 +523,5 @@ export function setMusicVolume(volume: number) {
     musicGain.gain.setTargetAtTime(state.volume * 0.16, ac.currentTime, 0.05);
   }
   if (fileAudio) fileAudio.volume = Math.min(0.85, state.volume * 0.85);
+  if (bundledAudio) bundledAudio.volume = Math.min(0.85, state.volume * 0.85);
 }
