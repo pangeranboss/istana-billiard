@@ -39,11 +39,29 @@ export default function Shops() {
   );
 }
 
+const CUE_TABS = [
+  { id: 'standar', label: 'Standar' },
+  { id: 'kemenangan', label: 'Kemenangan' },
+  { id: 'kejutan', label: 'Kejutan' },
+  { id: 'negara', label: 'Negara' },
+  { id: 'dimiliki', label: 'Dimiliki' },
+] as const;
+
 function CueList() {
   const { player, buyCue, selectCue, showToast } = useGame();
+  const [cat, setCat] = useState<(typeof CUE_TABS)[number]['id']>('standar');
+  const list = CUES.filter(cue => cat === 'dimiliki' ? player.ownedCues.includes(cue.id) : cue.cat === cat);
   return (
     <>
-      {CUES.map(cue => {
+      <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-0.5 px-0.5">
+        {CUE_TABS.map(t => (
+          <button key={t.id} onClick={() => setCat(t.id)} className={`btn-glossy shrink-0 flex-1 rounded-lg px-3 py-2 text-xs sm:text-sm font-black border ${cat === t.id ? 'border-yellow-300 text-white' : 'border-white/15 text-white/60'}`} style={{ background: cat === t.id ? 'linear-gradient(180deg,#334155,#0f172a)' : 'rgba(255,255,255,.05)' }}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {list.length === 0 && <div className="text-center text-sm text-white/60 font-semibold py-8">Belum ada cue di kategori ini.</div>}
+      {list.map(cue => {
         const owned = player.ownedCues.includes(cue.id);
         const selected = player.selectedCue === cue.id;
         const locked = player.level < cue.levelReq;
@@ -57,7 +75,7 @@ function CueList() {
             <div className="text-[11px] text-white/50 mb-2">Lv.{cue.levelReq}+ • {cue.desc}</div>
             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
               <div className="flex-1 min-w-0 py-1">
-                <CueStickVisual gradient={cue.gradient} height={16} />
+                <CueStickVisual gradient={cue.gradient} shaft={cue.shaft} height={26} />
               </div>
               <div className="flex sm:flex-col gap-x-3 gap-y-1 flex-wrap">
                 <StatBars label="Kekuatan" value={cue.stats.kekuatan} />

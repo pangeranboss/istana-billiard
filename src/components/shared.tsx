@@ -19,17 +19,48 @@ export function BallIcon({ n, size = 26 }: { n: number; size?: number }) {
 }
 
 // ---------- Cue stick visual ----------
-export function CueStickVisual({ gradient, height = 14, className = '' }: { gradient: string[]; height?: number; className?: string }) {
+// Stick ramping meruncing: gagang cokelat gelap mengkilap di kiri,
+// shaft bermotif warna, ferrule putih + tip kecil di kanan.
+export function CueStickVisual({ gradient, shaft, height = 22, className = '' }: { gradient: string[]; shaft?: string[]; height?: number; className?: string }) {
+  const colors = shaft && shaft.length ? shaft : gradient;
+  const W = 640, buttEnd = 140, shaftEnd = 606, ferruleEnd = 628;
+  const segW = (shaftEnd - buttEnd) / colors.length;
+  const slant = 16;
+  // bentuk meruncing: tebal di gagang (y 4..24), tipis di tip (y 11..17), tengah 14
+  const taper = `M6 5 L${W - 4} 11.4 Q${W} 14 ${W - 4} 16.6 L6 23 Q0 14 6 5 Z`;
+  const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
-    <div className={`relative w-full rounded-full ${className}`} style={{ height, background: `linear-gradient(180deg, #f5e6c8 0%, #d9b382 8%, ${gradient[0]} 30%, ${gradient[1]} 55%, #1a0e02 88%, #000 100%)`, boxShadow: '0 3px 8px rgba(0,0,0,.6), inset 0 1px 2px rgba(255,255,255,.5)' }}>
-      <div className="absolute top-0 bottom-0 rounded-full" style={{ left: 0, width: '6%', background: 'linear-gradient(180deg,#fef3c7,#b45309)', borderRight: '2px solid #451a03' }} />
-      <div className="absolute top-[1px] left-[7%] right-[30%] rounded-full" style={{ height: '38%', background: 'linear-gradient(180deg, rgba(255,255,255,.65), transparent)' }} />
-      {/* rings */}
-      {[22, 38, 55, 72].map(p => (
-        <div key={p} className="absolute top-0 bottom-0" style={{ left: `${p}%`, width: 5, background: 'linear-gradient(180deg,#ffe27a,#8a6100)', boxShadow: '0 0 4px rgba(245,197,24,.8)' }} />
-      ))}
-      <div className="absolute top-0 bottom-0 rounded-r-full" style={{ right: 0, width: '5%', background: 'linear-gradient(180deg,#444,#000)' }} />
-    </div>
+    <svg viewBox={`0 0 ${W} 30`} className={`w-full ${className}`} style={{ height, display: 'block', overflow: 'visible' }} role="img" aria-label="Stick cue">
+      <defs>
+        <clipPath id={`cue-${uid}`}><path d={taper} /></clipPath>
+        <linearGradient id={`butt-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#8a5a22" /><stop offset="28%" stopColor="#5a3410" />
+          <stop offset="55%" stopColor="#2e1a06" /><stop offset="82%" stopColor="#120a02" /><stop offset="100%" stopColor="#000" />
+        </linearGradient>
+        <linearGradient id={`gloss-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="rgba(255,255,255,.75)" /><stop offset="45%" stopColor="rgba(255,255,255,.12)" /><stop offset="100%" stopColor="rgba(0,0,0,.45)" />
+        </linearGradient>
+      </defs>
+      <ellipse cx={W / 2} cy="27.5" rx={W / 2 - 14} ry="2.4" fill="rgba(0,0,0,.5)" />
+      <g clipPath={`url(#cue-${uid})`}>
+        {/* gagang */}
+        <rect x="0" y="0" width={buttEnd} height="30" fill={`url(#butt-${uid})`} />
+        <rect x="10" y="0" width="5" height="30" fill="#d8d8d8" opacity=".85" />
+        <rect x={buttEnd - 7} y="0" width="7" height="30" fill="#e8e8e8" />
+        {/* shaft bermotif, sambungan miring */}
+        {colors.map((c, i) => {
+          const x0 = buttEnd + i * segW, x1 = x0 + segW;
+          return <polygon key={i} points={`${x0},30 ${x0 + slant},0 ${x1 + slant},0 ${x1},30`} fill={c} />;
+        })}
+        {/* ferrule putih + tip */}
+        <rect x={shaftEnd} y="0" width={ferruleEnd - shaftEnd} height="30" fill="#f4f4f5" />
+        <rect x={ferruleEnd} y="0" width={W - ferruleEnd} height="30" fill="#1e3a8a" />
+        {/* kilau + bayangan bawah */}
+        <rect x="0" y="0" width={W} height="30" fill={`url(#gloss-${uid})`} />
+        <path d={`M8 8.5 L${W - 10} 12.6`} stroke="rgba(255,255,255,.55)" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+      </g>
+      <path d={taper} fill="none" stroke="rgba(0,0,0,.55)" strokeWidth="1" />
+    </svg>
   );
 }
 

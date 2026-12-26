@@ -150,6 +150,7 @@ export default function GameScreen() {
               mode={cfg.mode}
               botSkill={cfg.botSkill}
               cueStats={cue.stats}
+              cueShaft={cue.shaft}
               table={table}
               power={power}
               spin={spin}

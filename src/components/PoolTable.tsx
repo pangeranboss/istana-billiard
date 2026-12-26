@@ -29,6 +29,7 @@ interface Props {
   mode: 'practice' | 'vsAI' | 'event';
   botSkill: number;
   cueStats: CueStats;
+  cueShaft?: string[];
   table: TableItem;
   power: number;
   spin: { x: number; y: number };
@@ -36,6 +37,8 @@ interface Props {
   onEnd: (won: boolean, reason: string) => void;
   onFirstBreak?: () => void;
 }
+
+const STICK_PAD = 340; // ruang overlay agar stick penuh terlihat keluar meja
 
 type Phase = 'aim' | 'moving' | 'ballInHand' | 'over';
 type Group = 'solid' | 'stripe' | null;
@@ -45,8 +48,10 @@ function groupOf(id: number): 'solid' | 'stripe' | 'eight' {
   return id < 8 ? 'solid' : 'stripe';
 }
 
-const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, botSkill, cueStats, table, power, spin, onHUD, onEnd }, ref) {
+const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, botSkill, cueStats, cueShaft, table, power, spin, onHUD, onEnd }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stickCanvasRef = useRef<HTMLCanvasElement>(null);
+  const shotAngleRef = useRef(0);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const ballsRef = useRef<Ball[]>(rackBalls());
@@ -115,6 +120,7 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
     shotTrackRef.current = { done: false, cueWasMoving: true };
     shotResRef.current = { potted: [], cuePotted: false, firstHit: null, cushionHit: false };
     cueAnimRef.current = 1; // strike anim
+    shotAngleRef.current = angle;
     onCueSound();
     msgRef.current = turnRef.current === 'player' ? 'Tembakan Anda meluncur...' : 'Komputer menembak...';
     pushHUD();
@@ -439,7 +445,16 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
 
     drawTable(ctx);
     drawBalls(ctx);
-    if (phaseRef.current === 'aim') drawAimAndCue(ctx);
+    // overlay stick: kanvas lebih besar dari meja agar stick terlihat penuh keluar meja
+    const sc = stickCanvasRef.current;
+    let sctx: CanvasRenderingContext2D | null = null;
+    if (sc) {
+      const SW = CANVAS_W + STICK_PAD * 2, SH = CANVAS_H + STICK_PAD * 2;
+      if (sc.width !== SW * dpr || sc.height !== SH * dpr) { sc.width = SW * dpr; sc.height = SH * dpr; }
+      sctx = sc.getContext('2d');
+      if (sctx) { sctx.setTransform(dpr, 0, 0, dpr, STICK_PAD * dpr, STICK_PAD * dpr); sctx.clearRect(-STICK_PAD, -STICK_PAD, SW, SH); }
+    }
+    if (phaseRef.current === 'aim' || cueAnimRef.current > 0) drawAimAndCue(ctx, sctx);
     if (phaseRef.current === 'ballInHand' && turnRef.current === 'player') drawPlacing(ctx);
   }
 
@@ -563,18 +578,19 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
     ctx.fillText('Geser bola putih, lepas untuk menaruh', p.x, p.y - 30);
   }
 
-  function drawAimAndCue(ctx: CanvasRenderingContext2D) {
+  function drawAimAndCue(ctx: CanvasRenderingContext2D, sctx: CanvasRenderingContext2D | null) {
     const balls = ballsRef.current;
     const cue = balls.find(b => b.id === 0);
     if (!cue || !cue.active) return;
     if (turnRef.current === 'bot' && !aiPlanRef.current && phaseRef.current === 'aim') {
       // still show nothing until AI plans? show rotating hint
     }
-    const ang = aimRef.current;
+    const striking = phaseRef.current !== 'aim';
+    const ang = striking ? shotAngleRef.current : aimRef.current;
     const res = raycastAim(balls, cue.x, cue.y, ang, aimLen);
 
     // aim line
-    ctx.save();
+    if (!striking) { ctx.save();
     ctx.strokeStyle = 'rgba(255,255,255,.95)';
     ctx.lineWidth = 3;
     ctx.shadowColor = 'rgba(255,255,255,.6)'; ctx.shadowBlur = 4;
@@ -615,31 +631,53 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
       }
     }
 
-    // cue stick
-    const pullBase = 26 + (powerRef.current / 100) * 70;
-    const strike = cueAnimRef.current * 30;
-    const pull = pullBase - strike + Math.sin(performance.now() / 400) * 1.5;
-    const backX = cue.x - Math.cos(ang) * (BALL_R + pull);
-    const backY = cue.y - Math.sin(ang) * (BALL_R + pull);
-    const tipX = cue.x - Math.cos(ang) * (BALL_R + 4 - strike * 0.4);
-    const tipY = cue.y - Math.sin(ang) * (BALL_R + 4 - strike * 0.4);
-    ctx.save();
-    ctx.lineCap = 'round';
-    const stickLen = Math.hypot(backX - tipX, backY - tipY);
-    const grad = ctx.createLinearGradient(tipX, tipY, backX, backY);
-    grad.addColorStop(0, '#e8c88a'); grad.addColorStop(0.55, '#c8955a'); grad.addColorStop(0.8, '#5a3a1a'); grad.addColorStop(1, '#1a0e02');
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = 9;
-    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 8;
-    ctx.beginPath(); ctx.moveTo(tipX, tipY); ctx.lineTo(backX, backY); ctx.stroke();
-    // tip
-    ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(tipX, tipY);
-    ctx.lineTo(tipX - Math.cos(ang) * 2, tipY - Math.sin(ang) * 2);
-    ctx.stroke();
-    ctx.restore();
-    void stickLen;
+    } // end aim guides
+
+    // cue stick: ramping meruncing, gagang cokelat gelap, shaft bermotif cue terpilih
+    const pullBase = 34 + (powerRef.current / 100) * 96;
+    // tarik-pukul: saat bidik stick berayun tarik, saat pukul melesat ke bola putih
+    const pull = striking ? Math.max(0, pullBase * cueAnimRef.current) : pullBase + Math.sin(performance.now() / 380) * 7;
+    const dirX = Math.cos(ang), dirY = Math.sin(ang);
+    const perpX = -dirY, perpY = dirX;
+    const tipDist = BALL_R + 4 + pull;
+    const stickLen = 560;
+    const tipX = cue.x - dirX * tipDist;
+    const tipY = cue.y - dirY * tipDist;
+    const colors = cueShaft && cueShaft.length ? cueShaft : ['#e8c88a', '#c8955a'];
+    // segmen dari tip (0) ke gagang (1): tip, ferrule, shaft motif (terbalik), ring, gagang
+    const shaftSegs = [...colors].reverse().map((c, i, arr) => ({
+      from: 0.035 + (i / arr.length) * 0.745,
+      to: 0.035 + ((i + 1) / arr.length) * 0.745,
+      color: c,
+    }));
+    const segs = [
+      { from: 0, to: 0.012, color: '#1e3a8a' },
+      { from: 0.012, to: 0.035, color: '#f4f4f5' },
+      ...shaftSegs,
+      { from: 0.78, to: 0.795, color: '#e8e8e8' },
+      { from: 0.795, to: 1, color: '#2e1a06' },
+    ];
+    const halfW = (t: number) => 2 + t * 6; // meruncing ke tip
+    const pt = (t: number, side: number) => ({
+      x: tipX - dirX * stickLen * t + perpX * halfW(t) * side,
+      y: tipY - dirY * stickLen * t + perpY * halfW(t) * side,
+    });
+    const g = sctx || ctx;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 7; g.shadowOffsetY = 3;
+    for (const seg of segs) {
+      const a = pt(seg.from, 1), b = pt(seg.to, 1), c = pt(seg.to, -1), d = pt(seg.from, -1);
+      g.fillStyle = seg.color;
+      g.beginPath();
+      g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(c.x, c.y); g.lineTo(d.x, d.y);
+      g.closePath(); g.fill();
+    }
+    g.shadowBlur = 0; g.shadowOffsetY = 0;
+    // kilau sepanjang stick
+    const g0 = pt(0.02, 0.45), g1 = pt(0.98, 0.45);
+    g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1.4; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(g0.x, g0.y); g.lineTo(g1.x, g1.y); g.stroke();
+    g.restore();
   }
 
   // ---------- pointer handling ----------
@@ -707,6 +745,17 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onContextMenu={e => e.preventDefault()}
+      />
+      <canvas
+        ref={stickCanvasRef}
+        className="absolute pointer-events-none"
+        style={{
+          left: `${(-STICK_PAD / CANVAS_W) * 100}%`,
+          top: `${(-STICK_PAD / CANVAS_H) * 100}%`,
+          width: `${((CANVAS_W + STICK_PAD * 2) / CANVAS_W) * 100}%`,
+          height: `${((CANVAS_H + STICK_PAD * 2) / CANVAS_H) * 100}%`,
+          zIndex: 5,
+        }}
       />
     </div>
   );
