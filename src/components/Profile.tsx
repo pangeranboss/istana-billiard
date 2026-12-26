@@ -142,9 +142,11 @@ export default function Profile() {
   };
 
   const saveName = () => {
-    updateName(nameDraft.trim() || player.name);
+    const clean = nameDraft.replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+    if (clean.length < 3) { showToast('Username harus 3-16 huruf/angka ya.'); return; }
+    updateName(clean);
     setEditingName(false);
-    showToast('✏️ Nama diperbarui!');
+    showToast('✏️ Username diperbarui!');
   };
 
   const stats: [string, React.ReactNode][] = [
@@ -206,7 +208,7 @@ export default function Profile() {
               <div className="border-t border-white/10 mt-1 sm:mt-3 pt-3 pb-3 flex items-center gap-2">
                 {editingName ? (
                   <>
-                    <input value={nameDraft} onChange={e => setNameDraft(e.target.value.slice(0, 14))} onKeyDown={e => { if (e.key === 'Enter') saveName(); }} autoFocus
+                    <input value={nameDraft} onChange={e => setNameDraft(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 16))} onKeyDown={e => { if (e.key === 'Enter') saveName(); }} autoFocus
                       className="flex-1 min-w-0 rounded-lg px-2 py-1.5 font-black text-base bg-black/50 border border-sky-400 outline-none" />
                     <button onClick={saveName} aria-label="Simpan nama" className="btn-glossy w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-green-300" style={{ background: 'linear-gradient(180deg,#4ade80,#15803d)' }}>
                       <Check size={16} strokeWidth={3} />
@@ -214,7 +216,7 @@ export default function Profile() {
                   </>
                 ) : (
                   <>
-                    <span className="flex-1 min-w-0 font-black text-lg sm:text-xl truncate">{player.name}</span>
+                    <span className="flex-1 min-w-0 font-black text-lg sm:text-xl truncate">@{player.name}</span>
                     <button onClick={() => { setNameDraft(player.name); setEditingName(true); }} aria-label="Edit nama" className="btn-glossy w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border border-sky-200" style={{ background: 'linear-gradient(180deg,#38bdf8,#0369a1)' }}>
                       <Pencil size={14} />
                     </button>

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { GameProvider, useGame } from './store/GameContext';
 import { initMusicAutoStart } from './game/music';
 import TermsPopup from './components/TermsPopup';
+import RegisterUsername from './components/RegisterUsername';
 import MainMenu from './components/MainMenu';
 import GameScreen from './components/GameScreen';
 import Shops from './components/Shops';
@@ -15,7 +16,7 @@ function Shell() {
 
   return (
     <div className="w-full h-full min-h-screen flex flex-col" style={{ background: '#04081f' }}>
-      {!player.acceptedTerms && <TermsPopup />}
+      {!player.usernameRegistered ? <RegisterUsername /> : !player.acceptedTerms && <TermsPopup />}
       {screen === 'menu' && <MainMenu />}
       {screen === 'venues' && <VenuesScreen />}
       {screen === 'event' && <EventScreen />}

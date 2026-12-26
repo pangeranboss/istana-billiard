@@ -30,7 +30,7 @@ export default function TermsPopup() {
           {tab === 'syarat' ? (
             <div className="space-y-2">
               <p><b className="text-yellow-300">1. Penerimaan.</b> Dengan menekan tombol Terima, Anda menyetujui seluruh Syarat & Ketentuan permainan ISTANA VIRTUAL Billiard Pool Champion.</p>
-              <p><b className="text-yellow-300">2. Akun & Usia.</b> Pemain minimal berusia 13 tahun. Satu perangkat untuk satu profil Pangeran. Nama yang tidak sopan dapat diubah otomatis.</p>
+              <p><b className="text-yellow-300">2. Akun & Usia.</b> Pemain minimal berusia 13 tahun. Satu perangkat untuk satu username. Username bebas huruf/angka, tanpa password dan tanpa email. Username yang tidak sopan dapat diubah otomatis.</p>
               <p><b className="text-yellow-300">3. Mata Uang Virtual.</b> Koin dan Uang dalam game adalah mata uang virtual tanpa nilai uang sungguhan dan tidak dapat ditukar, dijual, atau diuangkan.</p>
               <p><b className="text-yellow-300">4. Permainan Adil.</b> Dilarang menggunakan cheat, bot, atau eksploitasi bug. Pelanggaran dapat menyebabkan reset progres.</p>
               <p><b className="text-yellow-300">5. Koneksi.</b> Mode 1 lawan 1 dan Acara membutuhkan permainan yang sportif. Keluar saat pertandingan berjalan dihitung kalah.</p>
@@ -38,9 +38,9 @@ export default function TermsPopup() {
             </div>
           ) : (
             <div className="space-y-2">
-              <p><b className="text-cyan-300">1. Data Lokal.</b> Progres permainan (level, koin, cue, meja) disimpan secara lokal di perangkat Anda dan tidak dikirim ke server mana pun.</p>
-              <p><b className="text-cyan-300">2. Tanpa Pelacakan.</b> Kami tidak mengumpulkan lokasi, kontak, atau data pribadi. Tidak ada iklan pihak ketiga yang melacak Anda.</p>
-              <p><b className="text-cyan-300">3. Nama Pemain.</b> Nama profil hanya digunakan untuk tampilan dalam game dan papan peringkat lokal.</p>
+              <p><b className="text-cyan-300">1. Data Pemain.</b> Progres permainan disimpan lokal di perangkat Anda. Username, alamat IP, negara, perangkat/browser, dan ringkasan progres (level, trofi, koin, menang/kalah, cue) dikirim ke server ISTANA VIRTUAL dan hanya ditampilkan di panel admin untuk pengelolaan game.</p>
+              <p><b className="text-cyan-300">2. Tanpa Data Pribadi Lain.</b> Kami tidak meminta password, email, kontak, atau lokasi GPS. Tidak ada iklan pihak ketiga yang melacak Anda.</p>
+              <p><b className="text-cyan-300">3. Nama Pemain.</b> Username digunakan untuk tampilan dalam game, profil, dan panel admin.</p>
               <p><b className="text-cyan-300">4. Anak-anak.</b> Game ini ramah keluarga dan tidak mengandung konten perjudian uang asli.</p>
               <p><b className="text-cyan-300">5. Hapus Data.</b> Anda dapat menghapus seluruh progres kapan saja melalui menu Opsi → Hapus Data.</p>
             </div>

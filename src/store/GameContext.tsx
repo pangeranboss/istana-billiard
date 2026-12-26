@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { CUES, TABLES, LEVELS } from '../data/gameData';
+import { sendHeartbeat } from '../game/heartbeat';
 
 export type Screen = 'menu' | 'venues' | 'event' | 'minigame' | 'shop' | 'game' | 'leaderboard' | 'rewards' | 'profile';
 
@@ -38,6 +39,7 @@ export interface PlayerState {
   profileEmoji: string;
   country: string;
   uniqueId: string;
+  usernameRegistered: boolean;
   ballsPotted: number;
   totalCoinsWon: number;
   streak: number;
@@ -72,6 +74,7 @@ const DEFAULT_PLAYER: PlayerState = {
   profileEmoji: '🤴',
   country: 'ID',
   uniqueId: '',
+  usernameRegistered: false,
   ballsPotted: 0,
   totalCoinsWon: 0,
   streak: 0,
@@ -109,6 +112,7 @@ interface GameContextType {
   toast: string | null;
   showToast: (msg: string) => void;
   updateName: (n: string) => void;
+  registerUsername: (n: string) => void;
 }
 
 const GameContext = createContext<GameContextType | null>(null);
@@ -144,6 +148,17 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try { localStorage.setItem('istana-virtual-save-v1', JSON.stringify(player)); } catch {}
   }, [player]);
+
+  // Heartbeat panel admin: kirim saat daftar/terbuka lalu tiap 45 detik.
+  // Gagal diam-diam, permainan tidak terganggu.
+  useEffect(() => {
+    if (!player.usernameRegistered) return;
+    sendHeartbeat(playerRef.current);
+    const t = setInterval(() => { sendHeartbeat(playerRef.current); }, 45000);
+    const onVisible = () => { if (!document.hidden) sendHeartbeat(playerRef.current); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible); };
+  }, [player.usernameRegistered]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -295,11 +310,19 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateName = useCallback((n: string) => {
-    setPlayer(p => ({ ...p, name: n.slice(0, 14) || 'Pangeran' }));
+    const clean = n.replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+    if (clean.length < 3) return;
+    setPlayer(p => ({ ...p, name: clean, usernameRegistered: true }));
+  }, []);
+
+  const registerUsername = useCallback((n: string) => {
+    const clean = n.replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+    if (clean.length < 3) return;
+    setPlayer(p => ({ ...p, name: clean, usernameRegistered: true }));
   }, []);
 
   return (
-    <GameContext.Provider value={{ player, screen, setScreen, gameConfig, startGame, addCoins, addCash, addXP, buyCue, selectCue, buyTable, selectTable, acceptTerms, recordWin, recordLoss, addBallsPotted, updateProfile, claimTrophyReward, unlockNextLevel, claimDaily, toast, showToast, updateName }}>
+    <GameContext.Provider value={{ player, screen, setScreen, gameConfig, startGame, addCoins, addCash, addXP, buyCue, selectCue, buyTable, selectTable, acceptTerms, recordWin, recordLoss, addBallsPotted, updateProfile, claimTrophyReward, unlockNextLevel, claimDaily, toast, showToast, updateName, registerUsername }}>
       {children}
     </GameContext.Provider>
   );
