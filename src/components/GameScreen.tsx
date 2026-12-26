@@ -2,8 +2,8 @@ import React, { useRef, useState, useCallback, useEffect } from 'react';
 import { Menu, X, Settings, MessageCircle, Zap, RotateCcw, LogOut, Volume2, VolumeX, Home } from 'lucide-react';
 import PoolTable, { PoolTableHandle, HudState } from './PoolTable';
 import { useGame } from '../store/GameContext';
-import { CUES, TABLES, formatCoins } from '../data/gameData';
-import { BallIcon, OrientationToggle } from './shared';
+import { CUES, TABLES, pickBotCue, formatCoins } from '../data/gameData';
+import { BallIcon, CueStickVisual, OrientationToggle } from './shared';
 import { COUNTRIES } from './Profile';
 import { onWinSound } from '../game/engine';
 
@@ -39,6 +39,9 @@ export default function GameScreen() {
 
   const cfg = gameConfig || { mode: 'practice' as const, botName: 'Latihan', botAvatar: '🎯', botSkill: 0, entry: 0, reward: 0, xpReward: 20 };
   const cue = CUES.find(c => c.id === player.selectedCue) || CUES[0];
+  const botLevel = cfg.botLevel ?? (cfg.mode === 'event' ? (cfg.level || 1) : Math.max(1, player.level));
+  const [botCueId, setBotCueId] = useState<string>(() => cfg.botCueId && cfg.botCueId !== player.selectedCue ? cfg.botCueId : pickBotCue(botLevel, player.selectedCue).id);
+  const botCue = CUES.find(c => c.id === botCueId) || CUES[0];
   const table = TABLES.find(t => t.id === player.selectedTable) || TABLES[0];
   const isPractice = cfg.mode === 'practice';
 
@@ -94,6 +97,12 @@ export default function GameScreen() {
       }
       addCoins(-cfg.entry);
     }
+    // pertandingan baru: stick lawan diacak lagi, beda dari sebelumnya dan dari pemain
+    if (!isPractice) {
+      const nextBotCue = pickBotCue(botLevel, player.selectedCue, botCueId);
+      try { localStorage.setItem('istana-billiard-last-bot-cue', nextBotCue.id); } catch {}
+      setBotCueId(nextBotCue.id);
+    }
     setResult(null);
     setHud(null);
     pottedSeenRef.current = 0;
@@ -112,7 +121,7 @@ export default function GameScreen() {
           <Menu size={18} className="text-white" strokeWidth={3} />
         </button>
 
-        <PlayerCard compact={isLandscape} name={player.name} level={player.level} avatar="🤴" active={hud?.turn === 'player'} group={hud?.playerGroup ?? null} potted={hud?.playerPotted ?? []} side="left" timerPct={hud?.turn === 'player' ? timerPct : 100} />
+        <PlayerCard compact={isLandscape} name={player.name} level={player.level} avatar="🤴" active={hud?.turn === 'player'} group={hud?.playerGroup ?? null} potted={hud?.playerPotted ?? []} side="left" timerPct={hud?.turn === 'player' ? timerPct : 100} cue={cue} />
 
         {/* pot center */}
         <div className="flex flex-col items-center shrink-0 mx-auto">
@@ -125,7 +134,7 @@ export default function GameScreen() {
           </div>
         </div>
 
-        <PlayerCard compact={isLandscape} name={cfg.botName} level={cfg.mode === 'event' ? (cfg.level || 1) : 1} avatar={cfg.botAvatar} active={hud?.turn === 'bot'} group={hud?.botGroup ?? null} potted={hud?.botPotted ?? []} side="right" timerPct={hud?.turn === 'bot' ? timerPct : 100} bot />
+        <PlayerCard compact={isLandscape} name={cfg.botName} level={botLevel} avatar={cfg.botAvatar} active={hud?.turn === 'bot'} group={hud?.botGroup ?? null} potted={hud?.botPotted ?? []} side="right" timerPct={hud?.turn === 'bot' ? timerPct : 100} bot cue={isPractice ? undefined : botCue} />
 
         {isLandscape && <OrientationToggle showToast={showToast} className="!px-2 !py-1 !text-[10px]" />}
         <button onClick={() => setShowOptions(true)} className={`btn-glossy rounded-full hidden min-[420px]:flex items-center justify-center border border-white/30 shrink-0 ${isLandscape ? 'w-9 h-9' : 'w-8 h-8 sm:w-10 sm:h-10'}`} style={{ background: 'linear-gradient(180deg,#475569,#1e293b)' }}>
@@ -157,6 +166,7 @@ export default function GameScreen() {
               botSkill={cfg.botSkill}
               cueStats={cue.stats}
               cueShaft={cue.shaft}
+              botCueShaft={botCue.shaft}
               table={table}
               power={power}
               spin={spin}
@@ -276,9 +286,10 @@ export default function GameScreen() {
               {player.ownedCues.map(id => {
                 const c = CUES.find(x => x.id === id)!;
                 const active = id === player.selectedCue;
+                const isBotCue = !isPractice && id === botCueId;
                 return (
-                  <button key={id} onClick={() => { selectCue(id); setShowCueList(false); showToast(`Menggunakan ${c.name}`); }} className={`w-full rounded-xl p-2 border-2 text-left ${active ? 'border-yellow-400' : 'border-white/15'}`} style={{ background: active ? 'rgba(245,197,24,.12)' : 'rgba(255,255,255,.04)' }}>
-                    <div className="text-sm font-bold">{c.name} {active && '✓'}</div>
+                  <button key={id} disabled={isBotCue} onClick={() => { selectCue(id); setShowCueList(false); showToast(`Menggunakan ${c.name}`); }} className={`w-full rounded-xl p-2 border-2 text-left disabled:opacity-45 ${active ? 'border-yellow-400' : 'border-white/15'}`} style={{ background: active ? 'rgba(245,197,24,.12)' : 'rgba(255,255,255,.04)' }}>
+                    <div className="text-sm font-bold">{c.name} {active && '✓'}{isBotCue && <span className="text-[10px] text-yellow-300"> • dipakai lawan</span>}</div>
                     <div className="text-[11px] text-white/60">Kuat {c.stats.kekuatan} • Bidik {c.stats.membidik} • Putar {c.stats.putar} • Waktu {c.stats.waktu}</div>
                   </button>
                 );
@@ -334,7 +345,9 @@ export default function GameScreen() {
           isPractice={isPractice}
           botName={cfg.botName}
           botAvatar={cfg.botAvatar}
-          botLevel={cfg.mode === 'event' ? (cfg.level || 1) : 1}
+          botLevel={botLevel}
+          botCue={isPractice ? undefined : botCue}
+          myCue={cue}
           onReplay={handleReplay}
           onMenu={() => setScreen(isPractice ? 'menu' : cfg.mode === 'event' ? 'event' : 'venues')}
         />
@@ -404,8 +417,8 @@ function PowerSliderHorizontal({ power, onChange }: { power: number; onChange: (
 }
 
 // ---------- player card ----------
-function PlayerCard({ name, level, avatar, active, group, potted, side, timerPct, bot = false, compact = false }: {
-  name: string; level: number; avatar: string; active: boolean; group: 'solid' | 'stripe' | null; potted: number[]; side: 'left' | 'right'; timerPct: number; bot?: boolean; compact?: boolean;
+function PlayerCard({ name, level, avatar, active, group, potted, side, timerPct, bot = false, compact = false, cue }: {
+  name: string; level: number; avatar: string; active: boolean; group: 'solid' | 'stripe' | null; potted: number[]; side: 'left' | 'right'; timerPct: number; bot?: boolean; compact?: boolean; cue?: (typeof CUES)[number];
 }) {
   const myBalls = group === 'solid' ? [1, 2, 3, 4, 5, 6, 7] : group === 'stripe' ? [9, 10, 11, 12, 13, 14, 15] : [];
   return (
@@ -432,6 +445,11 @@ function PlayerCard({ name, level, avatar, active, group, potted, side, timerPct
             </div>
           )}
         </div>
+        {cue && (
+          <div className="mt-0.5" title={cue.name}>
+            <CueStickVisual gradient={cue.gradient} shaft={cue.shaft} height={compact ? 8 : 10} />
+          </div>
+        )}
         {!compact && (
         <div className="hidden min-[420px]:flex gap-[2px] mt-0.5" style={{ justifyContent: side === 'right' ? 'flex-end' : 'flex-start' }}>
           {(myBalls.length ? myBalls : [0, 0, 0, 0, 0, 0]).map((n, i) => {
@@ -474,9 +492,9 @@ function SpinPicker({ spin, onChange }: { spin: { x: number; y: number }; onChan
 }
 
 // ---------- winner overlay ----------
-function WinnerOverlay({ won, reason, reward, xp, isPractice, botName, botAvatar, botLevel, onReplay, onMenu }: {
+function WinnerOverlay({ won, reason, reward, xp, isPractice, botName, botAvatar, botLevel, botCue, myCue, onReplay, onMenu }: {
   won: boolean; reason: string; reward: number; xp: number; isPractice: boolean;
-  botName: string; botAvatar: string; botLevel: number;
+  botName: string; botAvatar: string; botLevel: number; botCue?: (typeof CUES)[number]; myCue?: (typeof CUES)[number];
   onReplay: () => void; onMenu: () => void;
 }) {
   const { player } = useGame();
@@ -484,7 +502,7 @@ function WinnerOverlay({ won, reason, reward, xp, isPractice, botName, botAvatar
   const coinsWon = won ? reward : 10;
   const xpWon = won ? xp : 10;
 
-  const side = (opts: { name: string; level: number; isWinner: boolean; photo?: string; emoji: string; country?: string }) => (
+  const side = (opts: { name: string; level: number; isWinner: boolean; photo?: string; emoji: string; country?: string; cue?: (typeof CUES)[number] }) => (
     <div className="flex flex-col items-center min-w-0" style={{ opacity: opts.isWinner ? 1 : 0.82 }}>
       <div className="relative">
         {opts.isWinner && <div className="winner-crown absolute -top-7 left-1/2 -translate-x-1/2 text-3xl sm:text-4xl z-10" style={{ filter: 'drop-shadow(0 3px 6px rgba(0,0,0,.6))' }}>👑</div>}
@@ -505,6 +523,7 @@ function WinnerOverlay({ won, reason, reward, xp, isPractice, botName, botAvatar
       </div>
       <div className="font-black text-sm sm:text-lg mt-3.5 truncate max-w-[130px] sm:max-w-[180px]" style={{ textShadow: '0 2px 6px #000' }}>{opts.name}</div>
       {opts.country && <div className="text-[11px] font-bold text-white/75" style={{ textShadow: '0 1px 4px #000' }}>{opts.country}</div>}
+      {opts.cue && <div className="w-[118px] sm:w-[150px] mt-1"><CueStickVisual gradient={opts.cue.gradient} shaft={opts.cue.shaft} height={11} /><div className="text-[9px] font-bold text-yellow-200 truncate text-center">🥢 {opts.cue.name}</div></div>}
       {opts.isWinner && <div className="mt-1 text-[10px] font-black tracking-widest text-yellow-300" style={{ textShadow: '0 1px 5px #000' }}>🏆 PEMENANG</div>}
     </div>
   );
@@ -525,11 +544,11 @@ function WinnerOverlay({ won, reason, reward, xp, isPractice, botName, botAvatar
         <div className="text-white/85 text-xs sm:text-sm mt-1.5 font-bold text-center" style={{ textShadow: '0 1px 5px #000' }}>{reason}</div>
 
         <div className="winner-vs-row flex items-start justify-center gap-3 sm:gap-8 mt-7 sm:mt-9 w-full max-w-2xl">
-          {side({ name: player.name, level: player.level, isWinner: won, photo: player.avatar || undefined, emoji: player.profileEmoji || '🤴', country: `${myCountry.flag} ${myCountry.name}` })}
+          {side({ name: player.name, level: player.level, isWinner: won, photo: player.avatar || undefined, emoji: player.profileEmoji || '🤴', country: `${myCountry.flag} ${myCountry.name}`, cue: myCue })}
           <div className="flex flex-col items-center pt-6 sm:pt-9 shrink-0">
             <div className="font-cinzel font-black italic text-4xl sm:text-6xl" style={{ color: '#fff', textShadow: '0 0 20px rgba(245,197,24,.95), 0 3px 0 #7a5200' }}>VS</div>
           </div>
-          {side({ name: botName, level: botLevel, isWinner: !won, emoji: botAvatar })}
+          {side({ name: botName, level: botLevel, isWinner: !won, emoji: botAvatar, cue: botCue })}
         </div>
 
         {/* hadiah di kiri bawah pemain */}

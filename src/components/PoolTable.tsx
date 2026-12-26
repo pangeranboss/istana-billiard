@@ -30,6 +30,7 @@ interface Props {
   botSkill: number;
   cueStats: CueStats;
   cueShaft?: string[];
+  botCueShaft?: string[];
   table: TableItem;
   power: number;
   spin: { x: number; y: number };
@@ -48,7 +49,7 @@ function groupOf(id: number): 'solid' | 'stripe' | 'eight' {
   return id < 8 ? 'solid' : 'stripe';
 }
 
-const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, botSkill, cueStats, cueShaft, table, power, spin, onHUD, onEnd }, ref) {
+const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, botSkill, cueStats, cueShaft, botCueShaft, table, power, spin, onHUD, onEnd }, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stickCanvasRef = useRef<HTMLCanvasElement>(null);
   const shotAngleRef = useRef(0);
@@ -58,6 +59,8 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
   const aimRef = useRef(0);
   const powerRef = useRef(power);
   const spinRef = useRef(spin);
+  const cueShaftRef = useRef(cueShaft);
+  const botCueShaftRef = useRef(botCueShaft);
   const phaseRef = useRef<Phase>('aim');
   const turnRef = useRef<'player' | 'bot'>(mode === 'practice' ? 'player' : 'player');
   const playerGroupRef = useRef<Group>(null);
@@ -96,6 +99,8 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
   // sync props
   useEffect(() => { powerRef.current = power; }, [power]);
   useEffect(() => { spinRef.current = spin; }, [spin]);
+  useEffect(() => { cueShaftRef.current = cueShaft; }, [cueShaft]);
+  useEffect(() => { botCueShaftRef.current = botCueShaft; }, [botCueShaft]);
   useEffect(() => {
     const t = 15 + cueStats.waktu * 2;
     timerMaxRef.current = t;
@@ -720,7 +725,9 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
     const stickLen = 560;
     const tipX = cue.x - dirX * tipDist;
     const tipY = cue.y - dirY * tipDist;
-    const colors = cueShaft && cueShaft.length ? cueShaft : ['#e8c88a', '#c8955a'];
+    // stick mengikuti giliran: pemain pakai cue terpilih, lawan pakai cue acaknya sendiri
+    const activeShaft = turnRef.current === 'bot' ? botCueShaftRef.current : cueShaftRef.current;
+    const colors = activeShaft && activeShaft.length ? activeShaft : ['#e8c88a', '#c8955a'];
     // segmen dari tip (0) ke gagang (1): tip, ferrule, shaft motif (terbalik), ring, gagang
     const shaftSegs = [...colors].reverse().map((c, i, arr) => ({
       from: 0.035 + (i / arr.length) * 0.745,

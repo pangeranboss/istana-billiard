@@ -10,6 +10,8 @@ export interface GameConfig {
   botName: string;
   botAvatar: string;
   botSkill: number;
+  botLevel?: number;
+  botCueId?: string;
   entry: number;
   reward: number;
   xpReward: number;

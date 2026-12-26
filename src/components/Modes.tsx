@@ -1,9 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { ArrowLeft, Lock, Trophy, Play, Star, Dices, Check, X } from 'lucide-react';
 import { useGame } from '../store/GameContext';
-import { VENUES, LEVELS, LEADERBOARD, formatCoins } from '../data/gameData';
+import { VENUES, LEVELS, LEADERBOARD, CUES, pickBotCue, formatCoins } from '../data/gameData';
 import { TopBar } from './MainMenu';
-import { BallIcon } from './shared';
+import { BallIcon, CueStickVisual } from './shared';
 import { COUNTRIES } from './Profile';
 import { onSearchTickSound, onLockedSound, onCoinSound, onCountdownSound, onCueSound } from '../game/engine';
 
@@ -132,7 +132,7 @@ export function VenuesScreen() {
           onCancel={() => setMatching(false)}
           onReady={(bot) => {
             setMatching(false);
-            startGame({ mode: 'vsAI', venueId: venue.id, botName: bot.name, botAvatar: bot.avatar, botSkill: Math.min(0.9, botSkill), entry: venue.entry, reward: venue.reward, xpReward: 50 + sel * 25 });
+            startGame({ mode: 'vsAI', venueId: venue.id, botName: bot.name, botAvatar: bot.avatar, botSkill: Math.min(0.9, botSkill), botLevel: bot.level, botCueId: bot.cueId, entry: venue.entry, reward: venue.reward, xpReward: 50 + sel * 25 });
           }}
         />
       )}
@@ -162,7 +162,7 @@ const BOT_POOL: { name: string; avatar: string; country: string }[] = [
 
 function MatchmakingOverlay({ venueName, reward, entry, baseLevel, onCancel, onReady }: {
   venueName: string; reward: number; entry: number; baseLevel: number;
-  onCancel: () => void; onReady: (bot: { name: string; avatar: string }) => void;
+  onCancel: () => void; onReady: (bot: { name: string; avatar: string; level: number; cueId: string }) => void;
 }) {
   const { player } = useGame();
   const [phase, setPhase] = useState<'search' | 'locked' | 'pot' | 'count'>('search');
@@ -174,6 +174,14 @@ function MatchmakingOverlay({ venueName, reward, entry, baseLevel, onCancel, onR
   idxRef.current = idx;
   const bot = BOT_POOL[idx];
   const botLevel = Math.max(1, baseLevel + ((idx * 7) % 5) - 2);
+  const myCue = CUES.find(c => c.id === player.selectedCue) || CUES[0];
+  const candidateCues = useMemo(() => {
+    let last = '';
+    try { last = localStorage.getItem('istana-billiard-last-bot-cue') || ''; } catch {}
+    return BOT_POOL.map((_, i) => pickBotCue(Math.max(1, baseLevel + ((i * 7) % 5) - 2), player.selectedCue, last));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const botCue = candidateCues[idx];
   const myCountry = COUNTRIES.find(c => c.code === player.country) || COUNTRIES[0];
   const botCountry = COUNTRIES.find(c => c.code === bot.country) || COUNTRIES[0];
 
@@ -204,7 +212,9 @@ function MatchmakingOverlay({ venueName, reward, entry, baseLevel, onCancel, onR
             if (c <= 0) {
               onCountdownSound(true); onCueSound(0.45);
               doneRef.current = true;
-              onReady({ name: BOT_POOL[idxRef.current].name, avatar: BOT_POOL[idxRef.current].avatar });
+              const lockedIdx = idxRef.current;
+              try { localStorage.setItem('istana-billiard-last-bot-cue', candidateCues[lockedIdx].id); } catch {}
+              onReady({ name: BOT_POOL[lockedIdx].name, avatar: BOT_POOL[lockedIdx].avatar, level: Math.max(1, baseLevel + ((lockedIdx * 7) % 5) - 2), cueId: candidateCues[lockedIdx].id });
               return;
             }
             setCount(c);
@@ -257,6 +267,8 @@ function MatchmakingOverlay({ venueName, reward, entry, baseLevel, onCancel, onR
             <span className="text-[11px] font-black bg-yellow-500 text-black rounded-full px-2 py-0.5">⭐ Lv.{player.level}</span>
             <span className="text-[11px] font-bold text-white/80">{myCountry.flag} {myCountry.name}</span>
           </div>
+          <div className="mt-2 px-1"><CueStickVisual gradient={myCue.gradient} shaft={myCue.shaft} height={13} /></div>
+          <div className="text-[10px] font-bold text-cyan-200 truncate mt-0.5">🥢 {myCue.name}</div>
         </div>
 
         {/* VS / hitung mundur */}
@@ -299,6 +311,8 @@ function MatchmakingOverlay({ venueName, reward, entry, baseLevel, onCancel, onR
             <span className="text-[11px] font-black bg-yellow-500 text-black rounded-full px-2 py-0.5">⭐ Lv.{botLevel}</span>
             <span className="text-[11px] font-bold text-white/80">{botCountry.flag} {botCountry.name}</span>
           </div>
+          <div className="mt-2 px-1"><CueStickVisual gradient={botCue.gradient} shaft={botCue.shaft} height={13} /></div>
+          <div className="text-[10px] font-bold text-yellow-200 truncate mt-0.5">🥢 {botCue.name}</div>
         </div>
       </div>
 
@@ -344,7 +358,10 @@ export function EventScreen() {
                 disabled={!unlocked}
                 onClick={() => {
                   if (!afford) { showToast('Koin tidak cukup untuk level ini!'); return; }
-                  startGame({ mode: 'event', level: lv.level, botName: lv.botName, botAvatar: lv.botAvatar, botSkill: lv.skill, entry: lv.entry, reward: lv.reward, xpReward: lv.xp });
+                  const lastBotCue = (() => { try { return localStorage.getItem('istana-billiard-last-bot-cue') || ''; } catch { return ''; } })();
+                  const botCue = pickBotCue(lv.level, player.selectedCue, lastBotCue);
+                  try { localStorage.setItem('istana-billiard-last-bot-cue', botCue.id); } catch {}
+                  startGame({ mode: 'event', level: lv.level, botName: lv.botName, botAvatar: lv.botAvatar, botSkill: lv.skill, botLevel: lv.level, botCueId: botCue.id, entry: lv.entry, reward: lv.reward, xpReward: lv.xp });
                 }}
                 className={`relative rounded-2xl p-2.5 border-2 text-left transition-transform ${unlocked ? 'hover:scale-[1.03]' : 'opacity-70'}`}
                 style={{

@@ -78,6 +78,15 @@ export const CUES: CueItem[] = [
   { id: 'negara-turki', name: 'Cue Turki', tier: 'Lanjutan', price: 3400, priceLabel: '3.4K', levelReq: 3, stats: { kekuatan: 6, membidik: 6, putar: 6, waktu: 5 }, gradient: ['#e30a17', '#e30a17'], glow: '#e30a17', desc: 'Bulan sabit merah yang gagah.', cat: 'negara', shaft: ['#e30a17', '#e30a17', '#f8fafc', '#e30a17'] },
 ];
 
+// Stick lawan komputer: acak dari negara/standar/kemenangan sesuai level lawan,
+// selalu berbeda dari stick pemain dan stick lawan pertandingan sebelumnya.
+export function pickBotCue(botLevel: number, playerCueId: string, avoidCueId?: string): CueItem {
+  const maxReq = Math.max(1, Math.min(10, botLevel));
+  let pool = CUES.filter(c => ['negara', 'standar', 'kemenangan'].includes(c.cat) && c.levelReq <= maxReq && c.id !== playerCueId && c.id !== avoidCueId);
+  if (!pool.length) pool = CUES.filter(c => c.cat !== 'kejutan' && c.id !== playerCueId);
+  return pool[Math.floor(Math.random() * pool.length)] || CUES[0];
+}
+
 export const TABLES: TableItem[] = [
   { id: 'biru', name: 'Meja Biru Istana', price: 0, priceLabel: 'GRATIS', felt: '#0f5bff', feltDark: '#082e86', feltLight: '#4d8dff', rail: 'wood', desc: 'Meja kebanggaan Istana Virtual.' },
   { id: 'marun', name: 'Meja Merah Marun', price: 1000, priceLabel: '1K', felt: '#b91c1c', feltDark: '#7f1d1d', feltLight: '#ef4444', rail: 'wood', desc: 'Hangat dan berani seperti sultan.' },
