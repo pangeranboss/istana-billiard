@@ -13,6 +13,13 @@ export interface MusicTrack {
 
 export const MUSIC_TRACKS: MusicTrack[] = [
   {
+    id: 'chill-relaxing-billiards-music',
+    name: 'Chill Relaxing Billiards Music',
+    desc: 'Lagu utama',
+    icon: '👑',
+    src: '/music/chill-relaxing-billiards-music.mp3',
+  },
+  {
     id: 'bergema-sampai-selamanya',
     name: 'Bergema Sampai Selamanya',
     desc: 'Lagu pilihan',
@@ -32,7 +39,12 @@ export interface MusicState {
   trackId: string; on: boolean; volume: number;
   mode: 'synth' | 'bundled' | 'file'; // sintesis, berkas bawaan, atau MP3 sendiri dari HP
   fileId: string | null; // lagu MP3 terpilih di playlist lokal
+  chosen?: boolean; // true bila pemain memilih lagu sendiri di panel
 }
+
+// Lagu utama: diputar otomatis untuk pemain baru dan pemain lama yang
+// belum pernah memilih lagu sendiri. Pilihan manual tetap dihormati.
+const DEFAULT_TRACK_ID = 'chill-relaxing-billiards-music';
 
 const KEY = 'istana-billiard-music-v1';
 
@@ -41,17 +53,25 @@ function loadState(): MusicState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<MusicState>;
-      const track = MUSIC_TRACKS.find(t => t.id === s.trackId) ?? MUSIC_TRACKS[0];
+      const saved = MUSIC_TRACKS.find(t => t.id === s.trackId);
+      // Data lama belum punya penanda chosen: Lagu Viral hanya bisa
+      // tercapai lewat klik manual (default lama Bergema), jadi pilihan
+      // itu dihormati. Selain itu pemain dianggap belum memilih lagu
+      // sendiri dan dialihkan ke lagu utama.
+      const chosen = s.chosen === true
+        || (s.chosen === undefined && s.trackId === 'lagu-viral-spotify-2026');
+      const track = chosen && saved ? saved : MUSIC_TRACKS[0];
       return {
-        trackId: track?.id ?? 'bergema-sampai-selamanya',
+        trackId: track?.id ?? DEFAULT_TRACK_ID,
         on: s.on !== false,
         volume: Math.min(1, Math.max(0, typeof s.volume === 'number' ? s.volume : 0.5)),
         mode: 'bundled',
         fileId: null,
+        chosen,
       };
     }
   } catch { /* abaikan */ }
-  return { trackId: 'bergema-sampai-selamanya', on: true, volume: 0.5, mode: 'bundled', fileId: null };
+  return { trackId: DEFAULT_TRACK_ID, on: true, volume: 0.5, mode: 'bundled', fileId: null, chosen: false };
 }
 
 let state: MusicState = loadState();
@@ -523,7 +543,7 @@ export function setMusicOn(on: boolean) {
 export function setMusicTrack(trackId: string) {
   const track = MUSIC_TRACKS.find(t => t.id === trackId);
   if (!track) return;
-  state = { ...state, trackId, on: true, mode: track.src ? 'bundled' : 'synth' };
+  state = { ...state, trackId, on: true, chosen: true, mode: track.src ? 'bundled' : 'synth' };
   save();
   // ganti lagu langsung; sumber musik lain berhenti
   stopFileAudio();
