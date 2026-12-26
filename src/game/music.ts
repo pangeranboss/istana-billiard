@@ -19,6 +19,13 @@ export const MUSIC_TRACKS: MusicTrack[] = [
     icon: '🎶',
     src: '/music/bergema-sampai-selamanya.mp3',
   },
+  {
+    id: 'lagu-viral-spotify-2026',
+    name: 'Lagu Viral Spotify 2026',
+    desc: 'Lagu pilihan · bebas lisensi',
+    icon: '🎧',
+    src: '/music/lagu-viral-spotify-2026.mp3',
+  },
   { id: 'santai', name: 'Santai Istana', desc: 'Lembut dan tenang', icon: '🌙' },
   { id: 'jazz', name: 'Jazz Lounge', desc: 'Bass jalan dan akor hangat', icon: '🎷' },
   { id: 'piano', name: 'Piano Malam', desc: 'Piano pelan mengalir', icon: '🎹' },
