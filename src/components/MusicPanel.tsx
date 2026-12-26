@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { Music, X, Check, Upload, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Music, X, Check } from 'lucide-react';
 import {
   MUSIC_TRACKS, getMusicState, subscribeMusic,
   setMusicOn, setMusicTrack, setMusicVolume,
-  getUploadedSongs, refreshUploadedSongs, addUploadedSongs,
-  deleteUploadedSong, playUploadedSong,
 } from '../game/music';
 
 function useMusicState() {
@@ -17,9 +15,6 @@ function useMusicState() {
 // (lewat tombol musik kecil) dan di Opsi meja
 export function MusicControls() {
   const ms = useMusicState();
-  const songs = getUploadedSongs();
-  const fileRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { void refreshUploadedSongs(); }, []);
   return (
     <div>
       <button
@@ -48,60 +43,6 @@ export function MusicControls() {
             </button>
           );
         })}
-      </div>
-      {/* playlist MP3 sendiri dari HP, diputar lokal tanpa server */}
-      <div className="mt-3 rounded-xl border border-white/15 bg-white/5 p-2.5">
-        <div className="font-black text-sm text-white">🎧 Lagu Sendiri</div>
-        <div className="text-[11px] text-white/55 mb-2">MP3 dari HP ini, diputar lokal, tidak diupload ke server.</div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="audio/*,.mp3,.m4a,.ogg,.wav"
-          multiple
-          className="hidden"
-          onChange={e => {
-            if (e.target.files?.length) void addUploadedSongs(e.target.files);
-            e.target.value = '';
-          }}
-        />
-        <button
-          onClick={() => fileRef.current?.click()}
-          className="btn-glossy w-full flex items-center justify-center gap-2 rounded-xl py-2 font-black text-sm border border-purple-300"
-          style={{ background: 'linear-gradient(180deg,#a855f7,#6d28d9)' }}
-        >
-          <Upload size={15} /> Upload MP3 dari HP
-        </button>
-        {songs.length === 0 ? (
-          <div className="text-[11px] text-white/45 mt-2 text-center">Belum ada lagu sendiri.</div>
-        ) : (
-          <div className="mt-2 flex flex-col gap-1.5 max-h-44 overflow-y-auto">
-            {songs.map(s => {
-              const active = ms.mode === 'file' && ms.fileId === s.id;
-              return (
-                <div
-                  key={s.id}
-                  className={`w-full flex items-center gap-2 rounded-xl px-2.5 py-2 border ${active ? 'border-yellow-400 bg-yellow-400/15' : 'border-white/15 bg-black/20'}`}
-                >
-                  <button onClick={() => void playUploadedSong(s.id)} className="flex-1 min-w-0 flex items-center gap-2 text-left">
-                    <span className="text-sm">{active && ms.on ? '▶️' : '🎵'}</span>
-                    <span className="flex-1 min-w-0">
-                      <span className="block font-bold text-[13px] text-white leading-tight truncate">{s.name}</span>
-                      <span className="block text-[10px] text-white/50 leading-tight">{(s.size / 1048576).toFixed(1)} MB · di HP ini</span>
-                    </span>
-                    {active && <Check size={15} className="text-yellow-300 shrink-0" />}
-                  </button>
-                  <button
-                    onClick={() => void deleteUploadedSong(s.id)}
-                    className="shrink-0 rounded-lg p-1.5 border border-red-400/40 text-red-300"
-                    aria-label={`Hapus ${s.name}`}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
       </div>
       <div className="mt-3 flex items-center gap-2">
         <span className="text-xs font-bold text-white/70 shrink-0">🔉 Volume</span>

@@ -15,14 +15,14 @@ export const MUSIC_TRACKS: MusicTrack[] = [
   {
     id: 'bergema-sampai-selamanya',
     name: 'Bergema Sampai Selamanya',
-    desc: 'Lagu pilihan · bebas lisensi',
+    desc: 'Lagu pilihan',
     icon: '🎶',
     src: '/music/bergema-sampai-selamanya.mp3',
   },
   {
     id: 'lagu-viral-spotify-2026',
     name: 'Lagu Viral Spotify 2026',
-    desc: 'Lagu pilihan · bebas lisensi',
+    desc: 'Lagu pilihan',
     icon: '🎧',
     src: '/music/lagu-viral-spotify-2026.mp3',
   },
@@ -46,8 +46,8 @@ function loadState(): MusicState {
         trackId: track?.id ?? 'bergema-sampai-selamanya',
         on: s.on !== false,
         volume: Math.min(1, Math.max(0, typeof s.volume === 'number' ? s.volume : 0.5)),
-        mode: s.mode === 'file' ? 'file' : track?.src ? 'bundled' : 'synth',
-        fileId: typeof s.fileId === 'string' ? s.fileId : null,
+        mode: 'bundled',
+        fileId: null,
       };
     }
   } catch { /* abaikan */ }
