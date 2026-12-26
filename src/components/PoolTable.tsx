@@ -1,0 +1,870 @@
+import React, { forwardRef, useEffect, useImperativeHandle, useRef, useCallback } from 'react';
+import {
+  TABLE_W, TABLE_H, RAIL, CANVAS_W, CANVAS_H, BALL_R,
+  Ball, rackBalls, stepPhysics, ballsMoving, getPockets,
+  computeAIShot, raycastAim, onCueSound,
+} from '../game/engine';
+import { BALL_COLORS, CueStats, TableItem } from '../data/gameData';
+
+export interface HudState {
+  turn: 'player' | 'bot';
+  phase: string;
+  playerGroup: 'solid' | 'stripe' | null;
+  botGroup: 'solid' | 'stripe' | null;
+  playerPotted: number[];
+  botPotted: number[];
+  message: string;
+  timer: number;
+  timerMax: number;
+  pottedCount: number;
+  breakShot: boolean;
+}
+
+export interface PoolTableHandle {
+  shoot: () => void;
+  setPowerExternal: (p: number) => void;
+}
+
+interface Props {
+  mode: 'practice' | 'vsAI' | 'event';
+  botSkill: number;
+  cueStats: CueStats;
+  table: TableItem;
+  power: number;
+  spin: { x: number; y: number };
+  onHUD: (h: HudState) => void;
+  onEnd: (won: boolean, reason: string) => void;
+  onFirstBreak?: () => void;
+}
+
+type Phase = 'aim' | 'moving' | 'ballInHand' | 'over';
+type Group = 'solid' | 'stripe' | null;
+
+function groupOf(id: number): 'solid' | 'stripe' | 'eight' {
+  if (id === 8) return 'eight';
+  return id < 8 ? 'solid' : 'stripe';
+}
+
+const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, botSkill, cueStats, table, power, spin, onHUD, onEnd }, ref) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  const ballsRef = useRef<Ball[]>(rackBalls());
+  const aimRef = useRef(0);
+  const powerRef = useRef(power);
+  const spinRef = useRef(spin);
+  const phaseRef = useRef<Phase>('aim');
+  const turnRef = useRef<'player' | 'bot'>(mode === 'practice' ? 'player' : 'player');
+  const playerGroupRef = useRef<Group>(null);
+  const botGroupRef = useRef<Group>(null);
+  const playerPottedRef = useRef<number[]>([]);
+  const botPottedRef = useRef<number[]>([]);
+  const breakRef = useRef(true);
+  const msgRef = useRef('Bidik bola putih ke arah bola rack');
+  const timerRef = useRef(30);
+  const timerMaxRef = useRef(30);
+  const aiPlanRef = useRef<{ angle: number; power: number; spinX: number; spinY: number } | null>(null);
+  const aiTimerRef = useRef(0);
+  const shotTrackRef = useRef<{ done: boolean; cueWasMoving: boolean }>({ done: false, cueWasMoving: false });
+  const shotResRef = useRef({ potted: [] as number[], cuePotted: false, firstHit: null as number | null, cushionHit: false });
+  const cueAnimRef = useRef(0); // pullback anim
+  const placingRef = useRef<{ x: number; y: number } | null>(null);
+
+  const isPractice = mode === 'practice';
+
+  const pushHUD = useCallback(() => {
+    onHUD({
+      turn: turnRef.current,
+      phase: phaseRef.current,
+      playerGroup: playerGroupRef.current,
+      botGroup: botGroupRef.current,
+      playerPotted: [...playerPottedRef.current],
+      botPotted: [...botPottedRef.current],
+      message: msgRef.current,
+      timer: timerRef.current,
+      timerMax: timerMaxRef.current,
+      pottedCount: playerPottedRef.current.length + botPottedRef.current.length,
+      breakShot: breakRef.current,
+    });
+  }, [onHUD]);
+
+  // sync props
+  useEffect(() => { powerRef.current = power; }, [power]);
+  useEffect(() => { spinRef.current = spin; }, [spin]);
+  useEffect(() => {
+    const t = 15 + cueStats.waktu * 2;
+    timerMaxRef.current = t;
+    timerRef.current = t;
+  }, [cueStats.waktu]);
+
+  const aimLen = 200 + cueStats.membidik * 28;
+
+  const doShoot = useCallback((angle: number, pow: number, sx: number, sy: number) => {
+    const balls = ballsRef.current;
+    const cue = balls.find(b => b.id === 0);
+    if (!cue || !cue.active || phaseRef.current === 'moving' || phaseRef.current === 'over') return;
+    const powerMult = 0.75 + cueStats.kekuatan * 0.055;
+    const speed = (2 + (pow / 100) * 26) * powerMult;
+    cue.vx = Math.cos(angle) * speed;
+    cue.vy = Math.sin(angle) * speed;
+    cue.spinX = sx;
+    cue.spinY = sy;
+    cue.sdx = Math.cos(angle);
+    cue.sdy = Math.sin(angle);
+    phaseRef.current = 'moving';
+    shotTrackRef.current = { done: false, cueWasMoving: true };
+    shotResRef.current = { potted: [], cuePotted: false, firstHit: null, cushionHit: false };
+    cueAnimRef.current = 1; // strike anim
+    onCueSound();
+    msgRef.current = turnRef.current === 'player' ? 'Tembakan Anda meluncur...' : 'Komputer menembak...';
+    pushHUD();
+  }, [cueStats.kekuatan, pushHUD]);
+
+  useImperativeHandle(ref, () => ({
+    shoot: () => {
+      if (phaseRef.current !== 'aim') return;
+      if (turnRef.current !== 'player') return;
+      if (powerRef.current < 3) return;
+      doShoot(aimRef.current, powerRef.current, spinRef.current.x, spinRef.current.y);
+    },
+    setPowerExternal: (p: number) => { powerRef.current = p; },
+  }), [doShoot]);
+
+  // ---------- rules evaluation ----------
+  const evaluateShot = useCallback(() => {
+    const shooter = turnRef.current;
+    const res = shotResRef.current;
+    const potted = res.potted;
+    const wasBreak = breakRef.current;
+    breakRef.current = false;
+
+    const myGroup = shooter === 'player' ? playerGroupRef.current : botGroupRef.current;
+    // const oppGroup = shooter === 'player' ? botGroupRef.current : playerGroupRef.current;
+
+    // practice mode: simple
+    if (isPractice) {
+      for (const id of potted) {
+        if (!playerPottedRef.current.includes(id)) playerPottedRef.current.push(id);
+      }
+      if (res.cuePotted) {
+        const cue = ballsRef.current.find(b => b.id === 0)!;
+        cue.active = true; cue.vx = 0; cue.vy = 0; cue.x = RAIL + TABLE_W * 0.25; cue.y = RAIL + TABLE_H * 0.5;
+        // nudge if occupied
+        ensureFree(cue);
+        msgRef.current = 'Scratch! Bola putih kembali ke meja.';
+      } else if (potted.length) {
+        msgRef.current = potted.length > 1 ? `Luar biasa! ${potted.length} bola masuk!` : `Bagus! Bola ${potted[0]} masuk.`;
+      } else {
+        msgRef.current = 'Belum masuk. Coba lagi!';
+      }
+      const total = playerPottedRef.current;
+      const solids = total.filter(n => n < 8 && n > 0).length;
+      const stripes = total.filter(n => n > 8).length;
+      const has8 = total.includes(8);
+      if (has8) {
+        if (solids === 7 && stripes === 7) {
+          phaseRef.current = 'over';
+          msgRef.current = 'Semua bola masuk! Latihan selesai 🏆';
+          pushHUD();
+          onEnd(true, 'Latihan selesai sempurna!');
+          return;
+        } else {
+          // respot 8 in practice
+          const eight = ballsRef.current.find(b => b.id === 8)!;
+          eight.active = true; eight.x = RAIL + TABLE_W * 0.68; eight.y = RAIL + TABLE_H * 0.5; ensureFree(eight);
+          playerPottedRef.current = total.filter(n => n !== 8);
+          msgRef.current = 'Bola 8 terlalu cepat! Bola 8 dikembalikan.';
+        }
+      }
+      phaseRef.current = 'aim';
+      pushHUD();
+      return;
+    }
+
+    // assign groups on open table
+    let foul = false;
+    let foulReason = '';
+    if (res.cuePotted) { foul = true; foulReason = 'Bola putih masuk (scratch)'; }
+    if (res.firstHit === null) { foul = true; foulReason = foulReason || 'Tidak menyentuh bola'; }
+
+    // group assignment (table stays open on break)
+    if (!myGroup && !foul && !wasBreak && potted.length > 0) {
+      const first = potted.find(id => id !== 8);
+      if (first !== undefined) {
+        const g = groupOf(first);
+        if (g === 'solid' || g === 'stripe') {
+          if (shooter === 'player') { playerGroupRef.current = g; botGroupRef.current = g === 'solid' ? 'stripe' : 'solid'; }
+          else { botGroupRef.current = g; playerGroupRef.current = g === 'solid' ? 'stripe' : 'solid'; }
+        }
+      }
+    }
+    const myGroupNow = shooter === 'player' ? playerGroupRef.current : botGroupRef.current;
+
+    // check first hit legality
+    if (!foul && res.firstHit !== null) {
+      const fh = groupOf(res.firstHit);
+      if (myGroupNow) {
+        const cleared = getRemaining(shooter).length === 0;
+        if (cleared) {
+          if (fh !== 'eight') { foul = true; foulReason = 'Harusnya bola 8 dulu'; }
+        } else {
+          if (fh === 'eight' || fh !== myGroupNow) { foul = true; foulReason = 'Salah bola duluan'; }
+        }
+      } else {
+        // open table: hitting 8 first is foul (except break? still foul)
+        if (fh === 'eight' && !wasBreak) { foul = true; foulReason = 'Bola 8 di meja terbuka'; }
+      }
+    }
+
+    // record potted to owners
+    for (const id of potted) {
+      if (id === 8) continue;
+      const g = groupOf(id);
+      if (playerGroupRef.current && g === playerGroupRef.current) { if (!playerPottedRef.current.includes(id)) playerPottedRef.current.push(id); }
+      else if (botGroupRef.current && g === botGroupRef.current) { if (!botPottedRef.current.includes(id)) botPottedRef.current.push(id); }
+      else {
+        // open table: credit shooter
+        if (shooter === 'player') { if (!playerPottedRef.current.includes(id)) playerPottedRef.current.push(id); }
+        else { if (!botPottedRef.current.includes(id)) botPottedRef.current.push(id); }
+      }
+    }
+
+    // 8-ball on open table (no groups yet): respot, no win/loss
+    if (potted.includes(8) && !myGroupNow) {
+      const eight = ballsRef.current.find(b => b.id === 8)!;
+      eight.active = true; eight.vx = 0; eight.vy = 0;
+      eight.x = RAIL + TABLE_W * 0.68; eight.y = RAIL + TABLE_H * 0.5;
+      ensureFree(eight);
+      res.potted = res.potted.filter(id => id !== 8);
+      potted.splice(potted.indexOf(8), 1);
+      msgRef.current = 'Bola 8 di meja terbuka — dikembalikan ke meja!';
+    }
+
+    // 8-ball decides game
+    if (potted.includes(8)) {
+      const cleared = getRemaining(shooter).length === 0;
+      if (!foul && cleared && myGroupNow) {
+        phaseRef.current = 'over';
+        msgRef.current = shooter === 'player' ? 'BOLA 8 MASUK! Anda Menang! 🏆' : 'Komputer memasukkan bola 8.';
+        pushHUD();
+        onEnd(shooter === 'player', shooter === 'player' ? 'Bola 8 masuk dengan bersih!' : 'Komputer memasukkan bola 8.');
+        return;
+      } else {
+        phaseRef.current = 'over';
+        msgRef.current = shooter === 'player' ? 'Bola 8 terlalu cepat! Anda Kalah.' : 'Komputer foul di bola 8. Anda Menang! 🏆';
+        pushHUD();
+        onEnd(shooter !== 'player', foul ? foulReason : 'Bola 8 masuk terlalu cepat');
+        return;
+      }
+    }
+
+    // cue respot / ball in hand
+    if (res.cuePotted) {
+      const cue = ballsRef.current.find(b => b.id === 0)!;
+      cue.active = true; cue.vx = 0; cue.vy = 0;
+      cue.x = RAIL + TABLE_W * 0.25; cue.y = RAIL + TABLE_H * 0.5;
+    }
+
+    // continue or switch?
+    let continueTurn = false;
+    if (!foul && potted.length > 0) {
+      if (!myGroupNow) continueTurn = true; // open table pot = continue
+      else {
+        const mine = potted.filter(id => groupOf(id) === myGroupNow).length;
+        if (mine > 0) continueTurn = true;
+      }
+    }
+
+    if (foul) {
+      const next = shooter === 'player' ? 'bot' : 'player';
+      turnRef.current = next;
+      phaseRef.current = 'ballInHand';
+      if (next === 'bot') {
+        autoPlaceCueForBot();
+        phaseRef.current = 'aim';
+        aiPlanRef.current = null; aiTimerRef.current = 0;
+      } else {
+        const cue = ballsRef.current.find(b => b.id === 0)!;
+        placingRef.current = { x: cue.x, y: cue.y };
+      }
+      msgRef.current = `Foul! ${foulReason}. Bola di tangan ${next === 'player' ? 'Anda' : 'komputer'}.`;
+    } else if (continueTurn) {
+      phaseRef.current = 'aim';
+      msgRef.current = shooter === 'player' ? (potted.length > 1 ? `Hebat! ${potted.length} bola masuk. Main lagi!` : `Bagus! Bola masuk. Giliran Anda lagi.`) : 'Komputer masuk. Giliran komputer lagi.';
+      if (shooter === 'bot') { aiPlanRef.current = null; aiTimerRef.current = 0; }
+    } else {
+      const next = shooter === 'player' ? 'bot' : 'player';
+      turnRef.current = next;
+      phaseRef.current = 'aim';
+      msgRef.current = next === 'player' ? 'Giliran Anda' : 'Giliran Komputer';
+      if (next === 'bot') { aiPlanRef.current = null; aiTimerRef.current = 0; }
+    }
+    timerRef.current = timerMaxRef.current;
+    pushHUD();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPractice, onEnd, pushHUD]);
+
+  function getRemaining(who: 'player' | 'bot'): number[] {
+    const g = who === 'player' ? playerGroupRef.current : botGroupRef.current;
+    if (!g) return [];
+    const potted = who === 'player' ? playerPottedRef.current : botPottedRef.current;
+    const all = g === 'solid' ? [1, 2, 3, 4, 5, 6, 7] : [9, 10, 11, 12, 13, 14, 15];
+    return all.filter(n => !potted.includes(n));
+  }
+
+  function ensureFree(ball: Ball) {
+    const balls = ballsRef.current;
+    let tries = 0;
+    while (tries < 60) {
+      let ok = true;
+      for (const o of balls) {
+        if (o === ball || !o.active) continue;
+        if (Math.hypot(o.x - ball.x, o.y - ball.y) < BALL_R * 2 + 2) { ok = false; break; }
+      }
+      const L = RAIL + BALL_R, R = RAIL + TABLE_W - BALL_R, T = RAIL + BALL_R, B = RAIL + TABLE_H - BALL_R;
+      if (ball.x < L || ball.x > R || ball.y < T || ball.y > B) ok = false;
+      if (ok) return;
+      ball.x += 17; if (ball.x > R) { ball.x = L + 20; ball.y += 19; if (ball.y > B) ball.y = T + 20; }
+      tries++;
+    }
+  }
+
+  function autoPlaceCueForBot() {
+    const cue = ballsRef.current.find(b => b.id === 0)!;
+    cue.x = RAIL + TABLE_W * 0.25; cue.y = RAIL + TABLE_H * 0.5;
+    ensureFree(cue);
+  }
+
+  // ---------- main loop ----------
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const balls = ballsRef.current;
+
+      if (phaseRef.current === 'moving') {
+        // sub-steps for stability (more steps at high speed to prevent tunneling)
+        let maxV = 0;
+        for (const b of balls) maxV = Math.max(maxV, Math.hypot(b.vx, b.vy));
+        const steps = Math.max(3, Math.min(14, Math.ceil((maxV * dt * 60) / (BALL_R * 0.45))));
+        for (let s = 0; s < steps; s++) {
+          stepPhysics(balls, dt / steps, shotTrackRef.current, shotResRef.current);
+        }
+        if (!ballsMoving(balls)) {
+          // settle spins
+          for (const b of balls) { b.vx = 0; b.vy = 0; b.spinX = 0; b.spinY = 0; }
+          evaluateShot();
+        }
+      } else if (phaseRef.current === 'aim' && turnRef.current === 'bot' && !isPractice) {
+        // AI sequence
+        aiTimerRef.current += dt;
+        if (!aiPlanRef.current && aiTimerRef.current > 0.7) {
+          const g = botGroupRef.current;
+          let targets: number[];
+          if (!g) targets = [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15];
+          else {
+            const rem = getRemaining('bot');
+            targets = rem.length ? rem : [8];
+          }
+          aiPlanRef.current = computeAIShot(balls, targets, botSkill);
+          msgRef.current = 'Komputer sedang membidik...';
+          pushHUD();
+        }
+        if (aiPlanRef.current) {
+          // animate aim toward plan
+          const cur = aimRef.current;
+          const tgt = aiPlanRef.current.angle;
+          let d = tgt - cur;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          aimRef.current = cur + d * Math.min(1, dt * 3);
+          if (aiTimerRef.current > 1.8 + (1 - botSkill) * 0.8) {
+            const p = aiPlanRef.current;
+            aiPlanRef.current = null; aiTimerRef.current = 0;
+            doShoot(p.angle, Math.round(p.power * 100), p.spinX, p.spinY);
+          }
+        }
+      } else if ((phaseRef.current === 'aim' || phaseRef.current === 'ballInHand') && !isPractice) {
+        // shot clock
+        timerRef.current -= dt;
+        if (timerRef.current <= 0) {
+          // timeout: auto switch
+          if (turnRef.current === 'player') {
+            msgRef.current = 'Waktu habis! Giliran komputer.';
+            turnRef.current = 'bot';
+            phaseRef.current = 'aim';
+            aiPlanRef.current = null; aiTimerRef.current = 0;
+          } else {
+            // bot timeout shouldn't happen, force shoot
+            const cue = balls.find(b => b.id === 0);
+            if (cue && phaseRef.current === 'aim') {
+              doShoot(Math.random() * Math.PI * 2, 50, 0, 0);
+            }
+          }
+          timerRef.current = timerMaxRef.current;
+          pushHUD();
+        } else {
+          // update timer HUD ~4x/sec
+          if (Math.floor(now / 250) !== Math.floor((now - dt * 1000) / 250)) pushHUD();
+        }
+      }
+
+      if (cueAnimRef.current > 0) cueAnimRef.current = Math.max(0, cueAnimRef.current - dt * 5);
+
+      draw();
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botSkill, isPractice, evaluateShot, pushHUD, doShoot, table]);
+
+  useEffect(() => { pushHUD(); }, [pushHUD]);
+
+  // ---------- drawing ----------
+  function draw() {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = CANVAS_W, H = CANVAS_H;
+    if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+      canvas.width = W * dpr; canvas.height = H * dpr;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    drawTable(ctx);
+    drawBalls(ctx);
+    if (phaseRef.current === 'aim') drawAimAndCue(ctx);
+    if (phaseRef.current === 'ballInHand' && turnRef.current === 'player') drawPlacing(ctx);
+  }
+
+  function drawTable(ctx: CanvasRenderingContext2D) {
+    // outer shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
+    roundRect(ctx, 4, 4, CANVAS_W - 8, CANVAS_H - 8, 42);
+    const wood = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+    wood.addColorStop(0, '#7a2413'); wood.addColorStop(0.12, '#4a130a'); wood.addColorStop(0.25, '#a03a22');
+    wood.addColorStop(0.45, '#6e2012'); wood.addColorStop(0.6, '#8f2f1c'); wood.addColorStop(0.8, '#4a130a'); wood.addColorStop(1, '#7a2716');
+    ctx.fillStyle = wood;
+    ctx.fill();
+    ctx.restore();
+
+    // wood highlight inner
+    roundRect(ctx, 10, 10, CANVAS_W - 20, CANVAS_H - 20, 36);
+    ctx.strokeStyle = 'rgba(255,200,150,.25)'; ctx.lineWidth = 2; ctx.stroke();
+
+    // cushion base (felt dark border)
+    roundRect(ctx, RAIL - 26, RAIL - 26, TABLE_W + 52, TABLE_H + 52, 22);
+    const cush = ctx.createLinearGradient(0, RAIL - 26, 0, RAIL + TABLE_H + 26);
+    cush.addColorStop(0, shade(table.felt, -18)); cush.addColorStop(0.5, shade(table.felt, 8)); cush.addColorStop(1, shade(table.felt, -22));
+    ctx.fillStyle = cush;
+    ctx.fill();
+
+    // cloth
+    const cloth = ctx.createRadialGradient(CANVAS_W / 2, CANVAS_H / 2, 80, CANVAS_W / 2, CANVAS_H / 2, 720);
+    cloth.addColorStop(0, table.feltLight);
+    cloth.addColorStop(0.35, table.felt);
+    cloth.addColorStop(1, table.feltDark);
+    ctx.fillStyle = cloth;
+    ctx.fillRect(RAIL, RAIL, TABLE_W, TABLE_H);
+
+    // cloth sheen
+    const sheen = ctx.createLinearGradient(RAIL, RAIL, RAIL + TABLE_W, RAIL + TABLE_H);
+    sheen.addColorStop(0, 'rgba(255,255,255,.10)');
+    sheen.addColorStop(0.4, 'rgba(255,255,255,0)');
+    sheen.addColorStop(1, 'rgba(0,0,0,.12)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(RAIL, RAIL, TABLE_W, TABLE_H);
+
+    // head string line
+    ctx.strokeStyle = 'rgba(255,255,255,.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(RAIL + TABLE_W * 0.25, RAIL + 6); ctx.lineTo(RAIL + TABLE_W * 0.25, RAIL + TABLE_H - 6); ctx.stroke();
+
+    // center logo text ISTANA VIRTUAL
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.font = `900 64px Cinzel, serif`;
+    ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 6;
+    ctx.fillText('ISTANA', CANVAS_W / 2, CANVAS_H / 2 - 6);
+    ctx.font = `700 30px Cinzel, serif`;
+    ctx.fillText('V I R T U A L', CANVAS_W / 2, CANVAS_H / 2 + 32);
+    // crown above
+    ctx.font = '44px serif';
+    ctx.fillText('♛', CANVAS_W / 2, CANVAS_H / 2 - 62);
+    ctx.restore();
+
+    // pockets with gold rim
+    for (const p of getPockets()) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 5, 0, Math.PI * 2);
+      const gold = ctx.createRadialGradient(p.x - 4, p.y - 4, 2, p.x, p.y, p.r + 5);
+      gold.addColorStop(0, '#ffe27a'); gold.addColorStop(0.5, '#b8860b'); gold.addColorStop(1, '#3a2a00');
+      ctx.fillStyle = gold; ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      const dark = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.r);
+      dark.addColorStop(0, '#000'); dark.addColorStop(0.8, '#050505'); dark.addColorStop(1, '#1a1a1a');
+      ctx.fillStyle = dark; ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,.9)'; ctx.fill();
+    }
+
+    // diamond sights
+    ctx.fillStyle = '#f8fafc';
+    ctx.shadowColor = '#fff'; ctx.shadowBlur = 6;
+    const diamonds: [number, number][] = [];
+    for (let i = 1; i < 8; i++) {
+      if (i === 4) continue;
+      diamonds.push([RAIL + (TABLE_W / 8) * i, 22]);
+      diamonds.push([RAIL + (TABLE_W / 8) * i, CANVAS_H - 22]);
+    }
+    for (let i = 1; i < 4; i++) {
+      if (i === 2) continue;
+      diamonds.push([22, RAIL + (TABLE_H / 4) * i]);
+      diamonds.push([CANVAS_W - 22, RAIL + (TABLE_H / 4) * i]);
+    }
+    for (const [x, y] of diamonds) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.restore();
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  function drawBalls(ctx: CanvasRenderingContext2D) {
+    const balls = [...ballsRef.current].sort((a, b) => a.id - b.id);
+    for (const b of balls) {
+      if (!b.active) continue;
+      if (b.id === 0 && phaseRef.current === 'ballInHand' && turnRef.current === 'player' && placingRef.current) continue;
+      drawBall(ctx, b.x, b.y, b.id, b);
+    }
+  }
+
+  function drawPlacing(ctx: CanvasRenderingContext2D) {
+    const p = placingRef.current;
+    if (!p) return;
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = 'rgba(255,255,255,.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p.x, p.y, BALL_R + 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    drawBall(ctx, p.x, p.y, 0);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.font = 'bold 15px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Geser bola putih, lepas untuk menaruh', p.x, p.y - 30);
+  }
+
+  function drawAimAndCue(ctx: CanvasRenderingContext2D) {
+    const balls = ballsRef.current;
+    const cue = balls.find(b => b.id === 0);
+    if (!cue || !cue.active) return;
+    if (turnRef.current === 'bot' && !aiPlanRef.current && phaseRef.current === 'aim') {
+      // still show nothing until AI plans? show rotating hint
+    }
+    const ang = aimRef.current;
+    const res = raycastAim(balls, cue.x, cue.y, ang, aimLen);
+
+    // aim line
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,.95)';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = 'rgba(255,255,255,.6)'; ctx.shadowBlur = 4;
+    ctx.beginPath(); ctx.moveTo(cue.x, cue.y); ctx.lineTo(res.hitX, res.hitY); ctx.stroke();
+    ctx.restore();
+
+    // ghost circle
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(res.hitX, res.hitY, BALL_R, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    if (res.hitBall) {
+      // object ball projected direction
+      const b = res.hitBall;
+      const dx = b.x - res.hitX, dy = b.y - res.hitY;
+      const d = Math.hypot(dx, dy) || 1;
+      const len = Math.min(90, 40 + powerRef.current * 0.5);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,100,.95)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 5]);
+      ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + (dx / d) * len, b.y + (dy / d) * len); ctx.stroke();
+      ctx.restore();
+      // cue deflection hint
+      const perp = Math.atan2(dy, dx) + Math.PI / 2;
+      const dot = Math.cos(ang) * (dx / d) + Math.sin(ang) * (dy / d);
+      const deflect = dot > 0.85 ? 0 : 34;
+      if (deflect) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(res.hitX, res.hitY);
+        ctx.lineTo(res.hitX + Math.cos(perp) * deflect * Math.sign(Math.sin(ang - Math.atan2(dy, dx)) || 1), res.hitY + Math.sin(perp) * deflect * Math.sign(Math.sin(ang - Math.atan2(dy, dx)) || 1));
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // cue stick
+    const pullBase = 26 + (powerRef.current / 100) * 70;
+    const strike = cueAnimRef.current * 30;
+    const pull = pullBase - strike + Math.sin(performance.now() / 400) * 1.5;
+    const backX = cue.x - Math.cos(ang) * (BALL_R + pull);
+    const backY = cue.y - Math.sin(ang) * (BALL_R + pull);
+    const tipX = cue.x - Math.cos(ang) * (BALL_R + 4 - strike * 0.4);
+    const tipY = cue.y - Math.sin(ang) * (BALL_R + 4 - strike * 0.4);
+    ctx.save();
+    ctx.lineCap = 'round';
+    const stickLen = Math.hypot(backX - tipX, backY - tipY);
+    const grad = ctx.createLinearGradient(tipX, tipY, backX, backY);
+    grad.addColorStop(0, '#e8c88a'); grad.addColorStop(0.55, '#c8955a'); grad.addColorStop(0.8, '#5a3a1a'); grad.addColorStop(1, '#1a0e02');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 9;
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.moveTo(tipX, tipY); ctx.lineTo(backX, backY); ctx.stroke();
+    // tip
+    ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(tipX - Math.cos(ang) * 2, tipY - Math.sin(ang) * 2);
+    ctx.stroke();
+    ctx.restore();
+    void stickLen;
+  }
+
+  // ---------- pointer handling ----------
+  function toLogical(e: React.PointerEvent): { x: number; y: number } {
+    const canvas = canvasRef.current!;
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - r.left) / r.width) * CANVAS_W,
+      y: ((e.clientY - r.top) / r.height) * CANVAS_H,
+    };
+  }
+
+  function onPointerDown(e: React.PointerEvent) {
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    handlePointer(e);
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    if (e.pointerType === 'mouse' || e.buttons > 0 || e.pressure > 0) handlePointer(e);
+  }
+
+  function handlePointer(e: React.PointerEvent) {
+    if (phaseRef.current === 'over') return;
+    if (turnRef.current !== 'player') return;
+    const p = toLogical(e);
+    const balls = ballsRef.current;
+    const cue = balls.find(b => b.id === 0);
+    if (!cue) return;
+
+    if (phaseRef.current === 'ballInHand') {
+      const L = RAIL + BALL_R, R = RAIL + TABLE_W - BALL_R, T = RAIL + BALL_R, B = RAIL + TABLE_H - BALL_R;
+      placingRef.current = { x: Math.max(L, Math.min(R, p.x)), y: Math.max(T, Math.min(B, p.y)) };
+      return;
+    }
+    if (phaseRef.current !== 'aim') return;
+    aimRef.current = Math.atan2(p.y - cue.y, p.x - cue.x);
+  }
+
+  function onPointerUp(_e: React.PointerEvent) {
+    if (phaseRef.current === 'ballInHand' && turnRef.current === 'player' && placingRef.current) {
+      const cue = ballsRef.current.find(b => b.id === 0)!;
+      const p = placingRef.current;
+      // validate overlap
+      let ok = true;
+      for (const o of ballsRef.current) {
+        if (o.id === 0 || !o.active) continue;
+        if (Math.hypot(o.x - p.x, o.y - p.y) < BALL_R * 2 + 1) { ok = false; break; }
+      }
+      if (ok) {
+        cue.x = p.x; cue.y = p.y; cue.vx = 0; cue.vy = 0;
+        placingRef.current = null;
+        phaseRef.current = 'aim';
+        msgRef.current = 'Bola ditempatkan. Bidik & pukul!';
+        pushHUD();
+      }
+    }
+  }
+
+  return (
+    <div ref={wrapRef} className="relative w-full select-none" style={{ aspectRatio: `${CANVAS_W}/${CANVAS_H}` }}>
+      <canvas
+        ref={canvasRef}
+        className="w-full h-full rounded-xl cursor-crosshair"
+        style={{ touchAction: 'none' }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onContextMenu={e => e.preventDefault()}
+      />
+    </div>
+  );
+});
+
+export default PoolTable;
+
+// ---------- helpers ----------
+type Vec3 = { x: number; y: number; z: number };
+function rotateByQuat(v: Vec3, qx: number, qy: number, qz: number, qw: number): Vec3 {
+  // v' = q * v * q^-1
+  const ix = qw * v.x + qy * v.z - qz * v.y;
+  const iy = qw * v.y + qz * v.x - qx * v.z;
+  const iz = qw * v.z + qx * v.y - qy * v.x;
+  const iw = -qx * v.x - qy * v.y - qz * v.z;
+  return {
+    x: ix * qw + iw * -qx + iy * -qz - iz * -qy,
+    y: iy * qw + iw * -qy + iz * -qx - ix * -qz,
+    z: iz * qw + iw * -qz + ix * -qy - iy * -qx,
+  };
+}
+
+export function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, id: number, ball?: Ball) {
+  const c = BALL_COLORS[id];
+  const qx = ball?.qx ?? 0, qy = ball?.qy ?? 0, qz = ball?.qz ?? 0, qw = ball?.qw ?? 1;
+  // shadow
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x + 2.5, y + 3.5, BALL_R, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,.45)';
+  ctx.fill();
+  ctx.restore();
+  // base
+  const g = ctx.createRadialGradient(x - 4, y - 5, 1, x, y, BALL_R + 1);
+  if (c.stripe) {
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#f1f5f9'); g.addColorStop(1, '#94a3b8');
+  } else if (id === 0) {
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#f1f5f9'); g.addColorStop(1, '#94a3b8');
+  } else {
+    g.addColorStop(0, c.light); g.addColorStop(0.35, c.base); g.addColorStop(0.8, c.dark); g.addColorStop(1, '#000');
+  }
+  ctx.beginPath(); ctx.arc(x, y, BALL_R, 0, Math.PI * 2);
+  ctx.fillStyle = g; ctx.fill();
+
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, BALL_R, 0, Math.PI * 2); ctx.clip();
+
+  // stripe band mengikuti orientasi bola: garis tengah pita adalah
+  // lingkaran besar tegak lurus sumbu kutub bola yang ikut berputar
+  if (c.stripe) {
+    const pole = rotateByQuat({ x: 0, y: 1, z: 0 }, qx, qy, qz, qw);
+    // basis tegak lurus kutub
+    const helper = Math.abs(pole.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+    let e1 = {
+      x: pole.y * helper.z - pole.z * helper.y,
+      y: pole.z * helper.x - pole.x * helper.z,
+      z: pole.x * helper.y - pole.y * helper.x,
+    };
+    const n1 = Math.hypot(e1.x, e1.y, e1.z) || 1;
+    e1 = { x: e1.x / n1, y: e1.y / n1, z: e1.z / n1 };
+    const e2 = {
+      x: pole.y * e1.z - pole.z * e1.y,
+      y: pole.z * e1.x - pole.x * e1.z,
+      z: pole.x * e1.y - pole.y * e1.x,
+    };
+    ctx.strokeStyle = c.base;
+    ctx.lineWidth = BALL_R * 1.08;
+    ctx.lineCap = 'round';
+    let drawing = false;
+    ctx.beginPath();
+    for (let i = 0; i <= 72; i++) {
+      const t = (i / 72) * Math.PI * 2;
+      const px = Math.cos(t) * e1.x + Math.sin(t) * e2.x;
+      const py = Math.cos(t) * e1.y + Math.sin(t) * e2.y;
+      const pz = Math.cos(t) * e1.z + Math.sin(t) * e2.z;
+      if (pz > -0.12) {
+        const sx = x + px * BALL_R * 0.92;
+        const sy = y + py * BALL_R * 0.92;
+        if (!drawing) { ctx.moveTo(sx, sy); drawing = true; }
+        else ctx.lineTo(sx, sy);
+      } else {
+        drawing = false;
+      }
+    }
+    ctx.stroke();
+    // bayangan lembut di atas pita agar tetap terlihat bulat
+    const sg = ctx.createRadialGradient(x - 4, y - 5, 1, x, y, BALL_R + 1);
+    sg.addColorStop(0, 'rgba(255,255,255,.28)');
+    sg.addColorStop(0.55, 'rgba(255,255,255,0)');
+    sg.addColorStop(1, 'rgba(0,0,0,.38)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(x - BALL_R, y - BALL_R, BALL_R * 2, BALL_R * 2);
+  }
+
+  // lingkaran nomor di dua sisi bola, bergerak mengikuti gelinding,
+  // menyusut saat mendekati tepi dan hilang saat berputar ke belakang
+  if (id !== 0) {
+    for (const dir of [1, -1]) {
+      const spot = rotateByQuat({ x: 0, y: 0, z: dir }, qx, qy, qz, qw);
+      if (spot.z <= 0.08) continue;
+      const sx = x + spot.x * BALL_R * 0.80;
+      const sy = y + spot.y * BALL_R * 0.80;
+      const rx = BALL_R * 0.52 * Math.max(0.18, spot.z);
+      const ry = BALL_R * 0.52 * Math.max(0.35, Math.sqrt(Math.max(0, 1 - spot.y * spot.y * 0.55)));
+      const ang = Math.atan2(spot.y, spot.x);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(spot.x === 0 && spot.y === 0 ? 0 : ang + Math.PI / 2);
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      if (spot.z > 0.38) {
+        ctx.fillStyle = '#111';
+        ctx.font = `900 ${(id > 9 ? 10 : 12) * Math.min(1, spot.z + 0.25)}px Inter, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.save();
+        ctx.scale(Math.max(0.35, spot.z), 1);
+        ctx.fillText(c.label, 0, 0.5);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  } else {
+    // titik merah bola putih di beberapa sisi, ikut berputar
+    const dots: Vec3[] = [
+      { x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: -1 },
+      { x: 1, y: 0, z: 0 }, { x: -1, y: 0, z: 0 },
+      { x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 },
+    ];
+    for (const d of dots) {
+      const spot = rotateByQuat(d, qx, qy, qz, qw);
+      if (spot.z <= 0.15) continue;
+      ctx.beginPath();
+      ctx.arc(x + spot.x * BALL_R * 0.82, y + spot.y * BALL_R * 0.82, 2 * Math.max(0.4, spot.z), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(220,38,38,.8)'; ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // gloss tetap dari arah cahaya, tidak ikut berputar
+  ctx.beginPath();
+  ctx.ellipse(x - 4.5, y - 6, 5.5, 3.4, -0.5, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  ctx.fill();
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function shade(hex: string, amt: number): string {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+  const g = Math.max(0, Math.min(255, ((n >> 8) & 0xff) + amt));
+  const b = Math.max(0, Math.min(255, (n & 0xff) + amt));
+  return `rgb(${r},${g},${b})`;
+}

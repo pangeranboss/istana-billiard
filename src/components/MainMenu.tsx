@@ -1,0 +1,152 @@
+import { Crown, Gift, Star, Plus, Sparkles } from 'lucide-react';
+import IstanaLogo from './Logo';
+import { BigMenuButton, CurrencyPill, AvatarFrame, BallIcon } from './shared';
+import { useGame } from '../store/GameContext';
+import { formatCoins } from '../data/gameData';
+
+export function TopBar({ compact = false }: { compact?: boolean }) {
+  const { player, setScreen, showToast } = useGame();
+  const xpPct = Math.min(100, (player.xp / player.xpNext) * 100);
+
+  const iconBtn = 'btn-glossy relative rounded-xl border border-blue-400/40 flex flex-col items-center justify-center gap-0.5 text-white font-bold';
+  return (
+    <div className="w-full flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 pt-2">
+      {/* profile */}
+      <div className="flex items-center gap-1.5 rounded-xl border border-yellow-500/50 pl-1 pr-1.5 sm:pr-3 py-1 shrink-0" style={{ background: 'linear-gradient(180deg, rgba(25,35,80,.95), rgba(8,12,40,.95))', boxShadow: '0 3px 10px rgba(0,0,0,.5)' }}>
+        <AvatarFrame emoji="🤴" level={player.level} size={compact ? 34 : 44} />
+        <div className="min-w-0 hidden min-[400px]:block">
+          <div className="flex items-center gap-1">
+            <Crown size={12} className="text-yellow-400 shrink-0" />
+            <span className="font-black text-white text-xs sm:text-base truncate max-w-[70px] sm:max-w-[120px]">{player.name}</span>
+          </div>
+          <div className="text-[10px] sm:text-xs text-cyan-300 font-bold">Level {player.level}</div>
+          <div className="hidden sm:block w-24 h-2 rounded-full bg-black/60 border border-white/20 overflow-hidden mt-0.5">
+            <div className="h-full rounded-full transition-all" style={{ width: `${xpPct}%`, background: 'linear-gradient(90deg,#22d3ee,#2563eb)', boxShadow: '0 0 6px #22d3ee' }} />
+          </div>
+        </div>
+      </div>
+
+      {/* icon buttons */}
+      <div className="grid grid-cols-4 gap-1 sm:gap-2">
+        {[
+          { icon: '🎱', label: 'Cue', dot: true, act: () => setScreen('shop') },
+          { icon: '🎁', label: 'Imbalan', dot: true, act: () => setScreen('rewards') },
+          { icon: '🏆', label: 'Papan', dot: false, act: () => setScreen('leaderboard') },
+          { icon: '🛒', label: 'Toko', dot: false, act: () => setScreen('shop') },
+        ].map((b, i) => (
+          <button key={i} onClick={b.act} className={`${iconBtn} px-1.5 sm:px-3 py-1.5 sm:py-2 text-[8px] sm:text-[11px]`} style={{ background: 'linear-gradient(180deg, rgba(30,45,110,.9), rgba(10,16,50,.9))' }}>
+            {b.dot && <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 border border-white text-[10px] font-black flex items-center justify-center">!</span>}
+            <span className="text-base sm:text-2xl">{b.icon}</span>
+            <span className="leading-none text-center hidden min-[400px]:block">{b.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1" />
+
+      {/* currencies */}
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <div className="hidden min-[500px]:block">
+          <CurrencyPill icon={<span>💵</span>} value={formatCoins(player.cash * 25080)} onPlus={() => showToast('Top up Uang segera hadir di istana!')} />
+        </div>
+        <CurrencyPill icon={<Star size={14} className="text-yellow-900" fill="currentColor" />} value={formatCoins(player.coins)} color="#f5c518" onPlus={() => setScreen('rewards')} />
+      </div>
+    </div>
+  );
+}
+
+export default function MainMenu() {
+  const { player, startGame, setScreen, showToast, claimDaily } = useGame();
+
+  const dailyClaimed = player.lastDaily === new Date().toDateString();
+
+  const goPractice = () => startGame({ mode: 'practice', botName: 'Latihan', botAvatar: '🎯', botSkill: 0, entry: 0, reward: 0, xpReward: 20 });
+  const go1v1 = () => setScreen('venues');
+
+  return (
+    <div className="relative w-full min-h-full flex flex-col overflow-hidden" style={{ background: 'radial-gradient(ellipse at 50% -10%, #1e3a8a 0%, #0a1440 45%, #04081f 100%)' }}>
+      {/* starry + table glow bg */}
+      <div className="absolute inset-0 pointer-events-none">
+        {Array.from({ length: 40 }).map((_, i) => (
+          <div key={i} className="absolute rounded-full bg-white animate-sparkle" style={{ width: 2 + (i % 3), height: 2 + (i % 3), left: `${(i * 37) % 100}%`, top: `${(i * 23) % 60}%`, animationDelay: `${(i % 10) * 0.3}s`, opacity: 0.6 }} />
+        ))}
+        {/* table felt hint bottom */}
+        <div className="absolute bottom-0 left-0 right-0 h-[38%]" style={{ background: 'linear-gradient(180deg, transparent, rgba(15,91,255,.35)), radial-gradient(ellipse at 50% 120%, rgba(30,120,255,.5), transparent 70%)' }} />
+        <div className="absolute bottom-0 left-0 right-0 h-[6px]" style={{ background: 'linear-gradient(90deg,#5e1a0e,#a03a22,#5e1a0e)', boxShadow: '0 -2px 12px rgba(160,58,34,.5)' }} />
+      </div>
+
+      <TopBar />
+
+      <div className="relative flex-1 flex flex-col lg:flex-row items-center justify-center gap-3 sm:gap-6 px-3 sm:px-6 py-3 lg:py-4 w-full max-w-6xl mx-auto">
+        {/* Left: logo */}
+        <div className="flex flex-col items-center lg:w-[46%] shrink-0">
+          <div className="animate-floaty"><IstanaLogo /></div>
+          {/* decorative balls */}
+          <div className="flex items-end gap-3 mt-1 sm:mt-2">
+            <div className="rotate-[-12deg]"><BallIcon n={1} size={34} /></div>
+            <div className="mb-1 opacity-90"><BallIcon n={0} size={30} /></div>
+            <div><BallIcon n={8} size={42} /></div>
+            <div className="mb-1 opacity-90"><BallIcon n={15} size={30} /></div>
+            <div className="rotate-[12deg]"><BallIcon n={9} size={34} /></div>
+          </div>
+          {/* gift & friends bottom-left on desktop */}
+          <div className="hidden lg:flex items-center gap-4 mt-4 self-start">
+            <GiftFriendButtons />
+          </div>
+        </div>
+
+        {/* Right: big buttons */}
+        <div className="w-full lg:w-[54%] max-w-[520px] flex flex-col gap-2 sm:gap-2.5">
+          <BigMenuButton color1="#7ddf3a" color2="#1d8a00" border="#b8ff7a" icon="⚔️" title="Main" subtitle="1 lawan 1" onClick={go1v1} />
+          <BigMenuButton color1="#c084fc" color2="#6d0bc4" border="#e9b8ff" icon="🏆" title="Main Acara" onClick={() => setScreen('event')} />
+          <BigMenuButton color1="#4aa8ff" color2="#0a3fd6" border="#a8d4ff" icon="🎯" title="Latihan Bebas" onClick={goPractice} />
+          <BigMenuButton color1="#3ee6c8" color2="#0a8a76" border="#a8fff0" icon="🎲" title="Main Minigame" onClick={() => setScreen('minigame')} />
+          <BigMenuButton color1="#ffb03a" color2="#e05e00" border="#ffd9a0" icon="🎱" title="Toko Cue" subtitle="dan Meja" onClick={() => setScreen('shop')} />
+          {/* mobile gift/friends */}
+          <div className="flex lg:hidden items-center justify-center gap-4 mt-1">
+            <GiftFriendButtons small />
+          </div>
+        </div>
+      </div>
+
+      {/* bottom bar */}
+      <div className="relative flex items-center justify-between px-3 pb-2 text-[10px] sm:text-xs text-white/50 font-semibold">
+        <span>v1.0.2</span>
+        <button onClick={() => { if (claimDaily()) showToast('🎁 Hadiah harian: +500 Koin & +1 Uang!'); else showToast('Hadiah harian sudah diklaim. Kembali besok!'); }} className="btn-glossy flex items-center gap-1.5 rounded-full px-3 py-1.5 border border-yellow-400/60 text-yellow-200 text-xs font-bold" style={{ background: dailyClaimed ? 'rgba(255,255,255,.08)' : 'linear-gradient(180deg,#b8860b,#6b4a00)', opacity: dailyClaimed ? 0.6 : 1 }}>
+          <Gift size={14} /> {dailyClaimed ? 'Hadiah Diklaim ✓' : 'Klaim Hadiah Harian!'}
+          {!dailyClaimed && <Sparkles size={14} className="animate-sparkle" />}
+        </button>
+        <span>ISTANA VIRTUAL • MAIN MENU</span>
+      </div>
+    </div>
+  );
+}
+
+function GiftFriendButtons({ small = false }: { small?: boolean }) {
+  const { setScreen, showToast } = useGame();
+  const sz = small ? 52 : 64;
+  return (
+    <>
+      <button onClick={() => setScreen('rewards')} className="flex flex-col items-center gap-1 group">
+        <div className="btn-glossy relative rounded-full border-2 border-yellow-400 flex items-center justify-center" style={{ width: sz, height: sz, background: 'linear-gradient(180deg,#27408b,#0b1440)', boxShadow: '0 4px 14px rgba(0,0,0,.6), 0 0 16px rgba(245,197,24,.3)' }}>
+          <span style={{ fontSize: sz * 0.5 }}>🎁</span>
+          <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-500 border-2 border-white text-[11px] font-black flex items-center justify-center">!</span>
+        </div>
+        <span className="text-xs sm:text-sm font-black text-white bg-black/60 px-2 rounded-md border border-white/20">Hadiah</span>
+      </button>
+      <button onClick={() => showToast('👥 Fitur Teman: undang teman & dapatkan 200 koin per teman!')} className="flex flex-col items-center gap-1 group">
+        <div className="btn-glossy relative rounded-full border-2 border-yellow-400 flex items-center justify-center overflow-hidden" style={{ width: sz, height: sz, background: 'linear-gradient(180deg,#27408b,#0b1440)', boxShadow: '0 4px 14px rgba(0,0,0,.6)' }}>
+          <span style={{ fontSize: sz * 0.45 }}>👨‍👩‍👧</span>
+          <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-green-500 border-2 border-white flex items-center justify-center"><Plus size={12} strokeWidth={3} /></span>
+        </div>
+        <span className="text-xs sm:text-sm font-black text-white bg-black/60 px-2 rounded-md border border-white/20">Teman</span>
+      </button>
+      <button onClick={() => showToast('💬 Obrolan: sapa lawanmu dengan sportif!')} className="hidden sm:flex flex-col items-center gap-1">
+        <div className="btn-glossy rounded-full border-2 border-cyan-300/70 flex items-center justify-center" style={{ width: sz, height: sz, background: 'linear-gradient(180deg,#0e7490,#083344)' }}>
+          <span style={{ fontSize: sz * 0.45 }}>💬</span>
+        </div>
+        <span className="text-xs sm:text-sm font-black text-white bg-black/60 px-2 rounded-md border border-white/20">Obrolan</span>
+      </button>
+    </>
+  );
+}
