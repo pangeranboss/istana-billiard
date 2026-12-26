@@ -121,7 +121,7 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
     shotResRef.current = { potted: [], cuePotted: false, firstHit: null, cushionHit: false };
     cueAnimRef.current = 1; // strike anim
     shotAngleRef.current = angle;
-    onCueSound();
+    onCueSound(pow / 100);
     msgRef.current = turnRef.current === 'player' ? 'Tembakan Anda meluncur...' : 'Komputer menembak...';
     pushHUD();
   }, [cueStats.kekuatan, pushHUD]);
@@ -560,45 +560,80 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
       if (b.id === 0 && phaseRef.current === 'ballInHand' && turnRef.current === 'player' && placingRef.current) continue;
       drawBall(ctx, b.x, b.y, b.id, b);
     }
-    // bola masuk lubang: mengecil dan tenggelam, lalu tepi lubang menelannya
+    // bola masuk lubang: bergulir ke bibir, lalu jatuh ke kantong —
+    // perspektif mengecil dengan percepatan gravitasi, menggelap,
+    // bayangan menyatu ke mulut lubang, rim menelan dari bawah
     for (const b of balls) {
       if (!b.active || b.sink === undefined) continue;
       const p = b.sink;
-      const drop = Math.max(0, (p - 0.35) / 0.65); // fase jatuh setelah sampai tengah
-      const scale = 1 - 0.72 * Math.pow(drop, 1.4);
-      const alpha = 1 - 0.85 * Math.pow(drop, 2);
-      // bayangan di mulut lubang membesar dan menggelap saat bola turun
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(b.x, b.y + 3 + drop * 4, BALL_R * (0.9 + drop * 0.5), BALL_R * (0.72 + drop * 0.4), 0, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(0,0,0,${0.35 + drop * 0.45})`;
-      ctx.fill();
-      ctx.restore();
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, alpha);
-      ctx.translate(b.x, b.y + drop * 5);
-      ctx.scale(scale, scale);
-      ctx.translate(-b.x, -b.y);
-      drawBall(ctx, b.x, b.y, b.id, b);
-      ctx.restore();
-      // bibir lubang di depan bola: gelap kantong + rim emas bawah menelan bola
       const px = b.sinkToX ?? b.x, py = b.sinkToY ?? b.y;
       const pocket = getPockets().find(q => q.x === px && q.y === py);
       const pr = pocket?.r ?? 27;
-      ctx.save();
-      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
-      const dark = ctx.createRadialGradient(px, py, 2, px, py, pr);
-      dark.addColorStop(0, `rgba(0,0,0,${0.15 + drop * 0.8})`);
-      dark.addColorStop(0.75, `rgba(0,0,0,${drop * 0.55})`);
-      dark.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = dark;
-      ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
-      ctx.restore();
+      // fase jatuh mulai saat pusat bola melewati bibir (p=0.45);
+      // kedalaman berakselerasi seperti gravitasi, bukan linear datar
+      const fall = Math.max(0, (p - 0.45) / 0.55);
+      const depth = fall * fall * (3 - 2 * fall); // smoothstep kedalaman
+      const scale = 1 - 0.82 * Math.pow(depth, 1.15);
+      const dropY = depth * pr * 0.34; // tenggelam ke bawah mulut lubang
+      const darken = depth * 0.88;
+      // bayangan: saat di bibir memanjang mengikuti bola, saat jatuh
+      // menyatu dan menggelap di dasar mulut lubang
       ctx.save();
       ctx.beginPath();
-      ctx.arc(px, py, pr + 2, Math.PI * 0.08, Math.PI * 0.92);
-      ctx.strokeStyle = 'rgba(212,175,55,.85)';
+      ctx.ellipse(
+        b.x + (px - b.x) * depth * 0.6,
+        b.y + 3 + dropY * 0.7,
+        BALL_R * scale * (1.05 + depth * 0.55),
+        BALL_R * scale * (0.78 + depth * 0.30),
+        0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(0,0,0,${0.38 + depth * 0.52})`;
+      ctx.fill();
+      ctx.restore();
+      // bola: sedikit memampat vertikal saat jatuh (perspektif dari atas),
+      // gloss ikut memudar lewat lapisan gelap di atasnya
+      ctx.save();
+      ctx.translate(b.x, b.y + dropY);
+      ctx.scale(scale, scale * (1 - depth * 0.10));
+      ctx.translate(-b.x, -b.y);
+      drawBall(ctx, b.x, b.y, b.id, b);
+      if (darken > 0.01) {
+        const dg = ctx.createRadialGradient(b.x - 3, b.y - 4, 1, b.x, b.y, BALL_R + 1);
+        dg.addColorStop(0, `rgba(0,0,0,${darken * 0.45})`);
+        dg.addColorStop(0.65, `rgba(0,0,0,${darken * 0.85})`);
+        dg.addColorStop(1, `rgba(0,0,0,${Math.min(1, darken + 0.08)})`);
+        ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
+        ctx.fillStyle = dg; ctx.fill();
+      }
+      ctx.restore();
+      // dinding dalam kantong di depan bola: gelap dari tepi bawah
+      // naik menelan bola, tepi atas tetap terang kena cahaya
+      ctx.save();
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
+      const wall = ctx.createLinearGradient(px, py - pr, px, py + pr);
+      wall.addColorStop(0, 'rgba(0,0,0,0)');
+      wall.addColorStop(0.45, `rgba(0,0,0,${depth * 0.28})`);
+      wall.addColorStop(0.78, `rgba(0,0,0,${depth * 0.82})`);
+      wall.addColorStop(1, `rgba(0,0,0,${Math.min(1, depth + 0.15)})`);
+      ctx.fillStyle = wall;
+      ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+      // kilau bibir atas kantong
+      ctx.beginPath();
+      ctx.arc(px, py, pr - 1.5, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.strokeStyle = `rgba(255,226,150,${0.25 + depth * 0.35})`;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.restore();
+      // rim emas bawah digambar di depan bola yang tenggelam
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, pr + 2, Math.PI * 0.06, Math.PI * 0.94);
+      ctx.strokeStyle = 'rgba(212,175,55,.9)';
       ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py, pr + 3.6, Math.PI * 0.18, Math.PI * 0.82);
+      ctx.strokeStyle = 'rgba(90,60,0,.55)';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.restore();
     }
