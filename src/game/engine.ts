@@ -20,6 +20,12 @@ export interface Ball {
   // orientasi 3D bola (quaternion) untuk gelinding realistis
   qx: number; qy: number; qz: number; qw: number;
   sdx?: number; sdy?: number; // arah tembakan untuk follow/draw
+  // animasi masuk lubang: 0..1, dari titik tangkap meluncur ke tengah lubang lalu tenggelam
+  sink?: number;
+  sinkFromX?: number; sinkFromY?: number;
+  sinkToX?: number; sinkToY?: number;
+  sinkDur?: number;
+  sinkSounded?: boolean;
 }
 
 export interface Pocket { x: number; y: number; r: number; }
@@ -68,7 +74,9 @@ export function rackBalls(): Ball[] {
 }
 
 export function ballsMoving(balls: Ball[]): boolean {
-  return balls.some(b => b.active && (Math.abs(b.vx) > 0.02 || Math.abs(b.vy) > 0.02 || Math.abs(b.spinY) > 0.18));
+  // bola yang sedang tenggelam di lubang dihitung masih bergerak,
+  // jadi evaluasi giliran/respawn menunggu animasinya selesai
+  return balls.some(b => b.active && (b.sink !== undefined || Math.abs(b.vx) > 0.02 || Math.abs(b.vy) > 0.02 || Math.abs(b.spinY) > 0.18));
 }
 
 export interface StepResult {
@@ -121,6 +129,30 @@ export function stepPhysics(
 
   for (const b of balls) {
     if (!b.active) continue;
+    if (b.sink !== undefined) {
+      // meluncur ke tengah lubang lalu tenggelam; durasi sudah dihitung
+      // dari kecepatan bola saat tertangkap lubang
+      b.sink = Math.min(1, b.sink + dt / (b.sinkDur ?? 0.35));
+      const p = b.sink;
+      // awal mengikuti momentum (cepat), akhir melambat saat jatuh ke kantong
+      const ease = 1 - Math.pow(1 - p, 2.2);
+      const nx = (b.sinkFromX ?? b.x) + ((b.sinkToX ?? b.x) - (b.sinkFromX ?? b.x)) * ease;
+      const ny = (b.sinkFromY ?? b.y) + ((b.sinkToY ?? b.y) - (b.sinkFromY ?? b.y)) * ease;
+      rollBall(b, nx - b.x, ny - b.y, 0, dt);
+      b.x = nx; b.y = ny;
+      if (p >= 0.62 && !b.sinkSounded) {
+        b.sinkSounded = true;
+        onPocketDropSound();
+      }
+      if (p >= 1) {
+        b.active = false;
+        b.sink = undefined;
+        b.vx = 0; b.vy = 0; b.spinX = 0; b.spinY = 0;
+        if (b.id === 0) res.cuePotted = true;
+        else if (!res.potted.includes(b.id)) res.potted.push(b.id);
+      }
+      continue;
+    }
     let speed = Math.hypot(b.vx, b.vy);
     if (speed === 0 && Math.abs(b.spinY) > 0.02 && b.sdx !== undefined) {
       // bola sesaat berhenti saat draw/follow: spin tetap menarik/mendorongnya
@@ -176,7 +208,7 @@ export function stepPhysics(
   // cushions: pantulan bantalan, lebih lembut di kecepatan tinggi,
   // gesekan tangensial dan english mengubah sudut pantul secara wajar
   for (const b of balls) {
-    if (!b.active || (b.vx === 0 && b.vy === 0)) continue;
+    if (!b.active || b.sink !== undefined || (b.vx === 0 && b.vy === 0)) continue;
     let nearPocket = false;
     for (const p of pockets) {
       const d = Math.hypot(b.x - p.x, b.y - p.y);
@@ -198,10 +230,10 @@ export function stepPhysics(
   for (let iter = 0; iter < 2; iter++) {
     for (let i = 0; i < balls.length; i++) {
       const a = balls[i];
-      if (!a.active) continue;
+      if (!a.active || a.sink !== undefined) continue;
       for (let j = i + 1; j < balls.length; j++) {
         const c = balls[j];
-        if (!c.active) continue;
+        if (!c.active || c.sink !== undefined) continue;
         const dx = c.x - a.x, dy = c.y - a.y;
         const dist = Math.hypot(dx, dy);
         const minD = BALL_R * 2;
@@ -251,17 +283,25 @@ export function stepPhysics(
     }
   }
 
-  // pockets
+  // pockets: bola tertangkap lalu beranimasi meluncur ke tengah lubang
+  // dan tenggelam; hasil masuk dicatat setelah animasi selesai
   for (const b of balls) {
-    if (!b.active) continue;
+    if (!b.active || b.sink !== undefined) continue;
     for (const p of pockets) {
       const d = Math.hypot(b.x - p.x, b.y - p.y);
       if (d < p.r) {
-        b.active = false;
+        const speed = Math.hypot(b.vx, b.vy); // satuan per frame 60fps
+        // waktu meluncur ke tengah mengikuti kecepatan bola,
+        // ditambah waktu jatuh ke kantong; bola kencang masuk cepat,
+        // bola pelan menggantung sebentar di bibir lubang lalu tenggelam
+        const slide = d / Math.max(speed * 60, 60);
+        b.sink = 0;
+        b.sinkFromX = b.x; b.sinkFromY = b.y;
+        b.sinkToX = p.x; b.sinkToY = p.y;
+        b.sinkDur = Math.max(0.22, Math.min(0.62, slide + 0.20));
+        b.sinkSounded = false;
         b.vx = 0; b.vy = 0;
-        if (b.id === 0) res.cuePotted = true;
-        else res.potted.push(b.id);
-        onPocketSound();
+        onPocketSound(Math.min(1, speed / 14));
         break;
       }
     }
@@ -293,18 +333,47 @@ export function onCollideSound(intensity: number) {
   o.connect(g); g.connect(ac.destination);
   o.start(); o.stop(ac.currentTime + 0.08);
 }
-export function onPocketSound() {
+export function onPocketSound(intensity = 0.5) {
   const ac = ctx();
   if (!ac) return;
+  const t = ac.currentTime;
+  // bunyi bibir kantong: ketukan rendah, kerasnya mengikuti kecepatan bola
   const o = ac.createOscillator();
   const g = ac.createGain();
   o.type = 'triangle';
-  o.frequency.setValueAtTime(420, ac.currentTime);
-  o.frequency.exponentialRampToValueAtTime(120, ac.currentTime + 0.18);
-  g.gain.value = 0.3;
-  g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.2);
+  o.frequency.setValueAtTime(300 + intensity * 160, t);
+  o.frequency.exponentialRampToValueAtTime(95, t + 0.16);
+  g.gain.setValueAtTime(0.14 + intensity * 0.24, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
   o.connect(g); g.connect(ac.destination);
-  o.start(); o.stop(ac.currentTime + 0.22);
+  o.start(t); o.stop(t + 0.2);
+  // desis kain kantong
+  const len = Math.floor(ac.sampleRate * 0.12);
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+  const ng = ac.createGain();
+  ng.gain.setValueAtTime(0.05 + intensity * 0.10, t);
+  ng.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  src.connect(lp); lp.connect(ng); ng.connect(ac.destination);
+  src.start(t);
+}
+export function onPocketDropSound() {
+  const ac = ctx();
+  if (!ac) return;
+  const t = ac.currentTime;
+  // gedebuk lembut bola jatuh ke dasar kantong
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(150, t);
+  o.frequency.exponentialRampToValueAtTime(62, t + 0.14);
+  g.gain.setValueAtTime(0.20, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+  o.connect(g); g.connect(ac.destination);
+  o.start(t); o.stop(t + 0.18);
 }
 export function onCueSound() {
   const ac = ctx();

@@ -556,9 +556,51 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
   function drawBalls(ctx: CanvasRenderingContext2D) {
     const balls = [...ballsRef.current].sort((a, b) => a.id - b.id);
     for (const b of balls) {
-      if (!b.active) continue;
+      if (!b.active || b.sink !== undefined) continue;
       if (b.id === 0 && phaseRef.current === 'ballInHand' && turnRef.current === 'player' && placingRef.current) continue;
       drawBall(ctx, b.x, b.y, b.id, b);
+    }
+    // bola masuk lubang: mengecil dan tenggelam, lalu tepi lubang menelannya
+    for (const b of balls) {
+      if (!b.active || b.sink === undefined) continue;
+      const p = b.sink;
+      const drop = Math.max(0, (p - 0.35) / 0.65); // fase jatuh setelah sampai tengah
+      const scale = 1 - 0.72 * Math.pow(drop, 1.4);
+      const alpha = 1 - 0.85 * Math.pow(drop, 2);
+      // bayangan di mulut lubang membesar dan menggelap saat bola turun
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y + 3 + drop * 4, BALL_R * (0.9 + drop * 0.5), BALL_R * (0.72 + drop * 0.4), 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(0,0,0,${0.35 + drop * 0.45})`;
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.translate(b.x, b.y + drop * 5);
+      ctx.scale(scale, scale);
+      ctx.translate(-b.x, -b.y);
+      drawBall(ctx, b.x, b.y, b.id, b);
+      ctx.restore();
+      // bibir lubang di depan bola: gelap kantong + rim emas bawah menelan bola
+      const px = b.sinkToX ?? b.x, py = b.sinkToY ?? b.y;
+      const pocket = getPockets().find(q => q.x === px && q.y === py);
+      const pr = pocket?.r ?? 27;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
+      const dark = ctx.createRadialGradient(px, py, 2, px, py, pr);
+      dark.addColorStop(0, `rgba(0,0,0,${0.15 + drop * 0.8})`);
+      dark.addColorStop(0.75, `rgba(0,0,0,${drop * 0.55})`);
+      dark.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = dark;
+      ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, pr + 2, Math.PI * 0.08, Math.PI * 0.92);
+      ctx.strokeStyle = 'rgba(212,175,55,.85)';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
