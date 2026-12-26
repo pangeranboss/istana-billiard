@@ -36,8 +36,8 @@ export interface PlayerState {
 
 const DEFAULT_PLAYER: PlayerState = {
   name: 'Pangeran',
-  level: 2,
-  xp: 60,
+  level: 1,
+  xp: 0,
   xpNext: 200,
   coins: 1050,
   cash: 5,

@@ -64,22 +64,20 @@ export default function MainMenu() {
   const go1v1 = () => setScreen('venues');
 
   return (
-    <div className="relative w-full min-h-full flex flex-col overflow-hidden" style={{ background: 'radial-gradient(ellipse at 50% -10%, #1e3a8a 0%, #0a1440 45%, #04081f 100%)' }}>
+    <div className="menu-root relative w-full min-h-full flex flex-col overflow-hidden" style={{ backgroundImage: "linear-gradient(180deg, rgba(2,6,30,.28), rgba(2,6,30,.08) 45%, rgba(2,6,30,.32)), url('/menu-bg.webp')", backgroundSize: 'cover', backgroundPosition: 'center' }}>
       {/* starry + table glow bg */}
       <div className="absolute inset-0 pointer-events-none">
         {Array.from({ length: 40 }).map((_, i) => (
           <div key={i} className="absolute rounded-full bg-white animate-sparkle" style={{ width: 2 + (i % 3), height: 2 + (i % 3), left: `${(i * 37) % 100}%`, top: `${(i * 23) % 60}%`, animationDelay: `${(i % 10) * 0.3}s`, opacity: 0.6 }} />
         ))}
         {/* table felt hint bottom */}
-        <div className="absolute bottom-0 left-0 right-0 h-[38%]" style={{ background: 'linear-gradient(180deg, transparent, rgba(15,91,255,.35)), radial-gradient(ellipse at 50% 120%, rgba(30,120,255,.5), transparent 70%)' }} />
-        <div className="absolute bottom-0 left-0 right-0 h-[6px]" style={{ background: 'linear-gradient(90deg,#5e1a0e,#a03a22,#5e1a0e)', boxShadow: '0 -2px 12px rgba(160,58,34,.5)' }} />
       </div>
 
       <TopBar />
 
-      <div className="relative flex-1 flex flex-col lg:flex-row items-center justify-center gap-3 sm:gap-6 px-3 sm:px-6 py-3 lg:py-4 w-full max-w-6xl mx-auto">
+      <div className="relative flex-1 flex flex-col min-[720px]:flex-row items-center justify-center gap-3 sm:gap-6 px-3 sm:px-6 py-3 min-[720px]:py-2 w-full max-w-6xl mx-auto">
         {/* Left: logo */}
-        <div className="flex flex-col items-center lg:w-[46%] shrink-0">
+        <div className="menu-logo-col flex flex-col items-center min-[720px]:w-[46%] shrink-0">
           <div className="animate-floaty"><IstanaLogo /></div>
           {/* decorative balls */}
           <div className="flex items-end gap-3 mt-1 sm:mt-2">
@@ -90,13 +88,13 @@ export default function MainMenu() {
             <div className="rotate-[12deg]"><BallIcon n={9} size={34} /></div>
           </div>
           {/* gift & friends bottom-left on desktop */}
-          <div className="hidden lg:flex items-center gap-4 mt-4 self-start">
+          <div className="hidden min-[720px]:flex items-center gap-4 mt-4 self-start">
             <GiftFriendButtons />
           </div>
         </div>
 
         {/* Right: big buttons */}
-        <div className="w-full lg:w-[54%] max-w-[520px] flex flex-col gap-2 sm:gap-2.5">
+        <div className="menu-buttons w-full min-[720px]:w-[54%] max-w-[520px] flex flex-col gap-2 sm:gap-2.5">
           <BigMenuButton color1="#7ddf3a" color2="#1d8a00" border="#b8ff7a" icon="⚔️" title="Main" subtitle="1 lawan 1" onClick={go1v1} />
           <a href="https://chat.whatsapp.com/BAZ4cYp2mR79bHlhNWrnDJ?s=cl&p=a&iam=2" target="_blank" rel="noopener noreferrer" className="btn-glossy self-center -my-0.5 flex items-center gap-1.5 rounded-full border border-[#8ff5b1] px-3.5 py-1.5 text-white text-[13px] sm:text-sm font-black leading-none" style={{ background: 'linear-gradient(180deg,#3ee06f,#128c4a)', boxShadow: '0 3px 10px rgba(0,0,0,.45), 0 0 12px rgba(37,211,102,.35)', textShadow: '0 1px 2px rgba(0,0,0,.35)' }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.87 9.87 0 0 0 4.74 1.21c5.46 0 9.9-4.45 9.9-9.91C21.94 6.45 17.5 2 12.04 2zm0 18.03a8.1 8.1 0 0 1-4.13-1.13l-.3-.18-3.07.81.82-3-.2-.31a8.08 8.08 0 0 1-1.24-4.31c0-4.47 3.64-8.11 8.12-8.11 4.47 0 8.11 3.64 8.11 8.11s-3.64 8.12-8.11 8.12zm4.45-6.07c-.24-.12-1.44-.71-1.66-.79-.22-.08-.39-.12-.55.12-.16.25-.63.79-.77.95-.14.16-.29.18-.53.06-.24-.12-1.03-.38-1.96-1.21-.72-.65-1.21-1.44-1.35-1.68-.14-.25-.02-.38.11-.51.11-.11.24-.29.37-.43.12-.15.16-.25.24-.41.08-.17.04-.31-.02-.43-.06-.12-.55-1.32-.75-1.8-.2-.48-.4-.41-.55-.42h-.47c-.16 0-.43.06-.65.31-.22.24-.86.84-.86 2.05 0 1.21.88 2.37 1 2.53.12.16 1.73 2.64 4.19 3.7.59.25 1.04.4 1.4.52.59.19 1.12.16 1.54.1.47-.07 1.44-.59 1.64-1.16.2-.57.2-1.05.14-1.16-.06-.1-.22-.16-.47-.28z"/></svg>
@@ -107,7 +105,7 @@ export default function MainMenu() {
           <BigMenuButton color1="#3ee6c8" color2="#0a8a76" border="#a8fff0" icon="🎲" title="Main Minigame" onClick={() => setScreen('minigame')} />
           <BigMenuButton color1="#ffb03a" color2="#e05e00" border="#ffd9a0" icon="🎱" title="Toko Cue" subtitle="dan Meja" onClick={() => setScreen('shop')} />
           {/* mobile gift/friends */}
-          <div className="flex lg:hidden items-center justify-center gap-4 mt-1">
+          <div className="flex min-[720px]:hidden items-center justify-center gap-4 mt-1">
             <GiftFriendButtons small />
           </div>
         </div>

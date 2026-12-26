@@ -172,3 +172,11 @@ input[type=range].power-range::-moz-range-thumb {
 .no-select { user-select: none; -webkit-user-select: none; }
 
 canvas { touch-action: none; }
+
+/* menu landscape hp (layar pendek): padatkan agar semua tombol muat */
+@media (max-height: 540px) and (min-width: 720px) {
+  .menu-root .menu-logo-col { transform: scale(.66); margin: -52px 0; }
+  .menu-root .menu-buttons { gap: 5px; }
+  .menu-root .menu-buttons > button > div { padding-top: 2px !important; padding-bottom: 2px !important; }
+  .menu-root .menu-buttons > button > div > div:first-child { width: 38px !important; height: 38px !important; }
+}
