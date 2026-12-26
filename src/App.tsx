@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { GameProvider, useGame } from './store/GameContext';
+import { initMusicAutoStart } from './game/music';
 import TermsPopup from './components/TermsPopup';
 import MainMenu from './components/MainMenu';
 import GameScreen from './components/GameScreen';
@@ -8,6 +10,8 @@ import { VenuesScreen, EventScreen, MinigameScreen, LeaderboardScreen, RewardsSc
 
 function Shell() {
   const { player, screen, toast } = useGame();
+  // musik latar mulai setelah klik/sentuh pertama pengguna
+  useEffect(() => { initMusicAutoStart(); }, []);
 
   return (
     <div className="w-full h-full min-h-screen flex flex-col" style={{ background: '#04081f' }}>

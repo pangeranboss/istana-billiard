@@ -4,6 +4,7 @@ import IstanaLogo from './Logo';
 import { BigMenuButton, CurrencyPill, AvatarFrame, BallIcon } from './shared';
 import { useGame } from '../store/GameContext';
 import { formatCoins } from '../data/gameData';
+import { MusicButton } from './MusicPanel';
 
 export function TopBar({ compact = false }: { compact?: boolean }) {
   const { player, setScreen, showToast } = useGame();
@@ -149,6 +150,7 @@ export default function MainMenu() {
       <div className="menu-bottombar relative flex items-center justify-between px-3 pb-2 text-[10px] sm:text-xs text-white/50 font-semibold">
         <span>v1.0.2</span>
         <div className="flex items-center gap-2">
+        <MusicButton />
         <button onClick={toggleOrientation} className="menu-landscape-btn btn-glossy flex items-center gap-1.5 rounded-full px-2.5 py-1.5 border border-cyan-300/60 text-cyan-100 text-xs font-black" style={{ background: 'linear-gradient(180deg,#0e7490,#083344)' }}>
           <Smartphone size={14} className={isLandscape ? '' : 'rotate-90'} /> {isLandscape ? 'Portrait' : 'Landscape'}
         </button>

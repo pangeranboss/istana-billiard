@@ -2,7 +2,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useCallback 
 import {
   TABLE_W, TABLE_H, RAIL, CANVAS_W, CANVAS_H, BALL_R,
   Ball, rackBalls, stepPhysics, ballsMoving, getPockets,
-  computeAIShot, raycastAim, onCueSound,
+  computeAIShot, raycastAim, onCueSound, getCushionDents,
 } from '../game/engine';
 import { BALL_COLORS, CueStats, TableItem } from '../data/gameData';
 
@@ -522,6 +522,47 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
     ctx.fillText('♛', CANVAS_W / 2, CANVAS_H / 2 - 62);
     ctx.restore();
 
+    // lekukan bantalan: karet tertekan sesaat bola menekan, lalu
+    // memantul balik seperti pegas dan reda — dalam lekukan dan
+    // bayangannya mengikuti keras benturan
+    for (const d of getCushionDents()) {
+      const age = (performance.now() - d.start) / 1000;
+      const env = d.amt * Math.exp(-age * 14) * Math.cos(age * 26);
+      if (Math.abs(env) < 0.02) continue;
+      const depth = 3 + Math.abs(env) * 10;
+      const len = 30 + Math.abs(env) * 18;
+      const horiz = d.side === 'T' || d.side === 'B';
+      const cx = d.side === 'L' ? RAIL : d.side === 'R' ? RAIL + TABLE_W : d.pos;
+      const cy = d.side === 'T' ? RAIL : d.side === 'B' ? RAIL + TABLE_H : d.pos;
+      // arah masuk ke bantalan (menjauhi kain)
+      const ix = d.side === 'L' ? -1 : d.side === 'R' ? 1 : 0;
+      const iy = d.side === 'T' ? -1 : d.side === 'B' ? 1 : 0;
+      ctx.save();
+      // permukaan bantalan yang mundur tertekan
+      ctx.beginPath();
+      ctx.ellipse(cx + ix * depth * 0.45, cy + iy * depth * 0.45,
+        horiz ? len : depth, horiz ? depth : len, 0, 0, Math.PI * 2);
+      ctx.fillStyle = shade(table.feltDark, -14);
+      ctx.globalAlpha = Math.min(0.9, Math.abs(env) * 1.15);
+      ctx.fill();
+      // bayangan dalam lekukan, paling gelap di titik tekan
+      ctx.beginPath();
+      ctx.ellipse(cx + ix * depth * 0.7, cy + iy * depth * 0.7,
+        horiz ? len * 0.62 : depth * 0.62, horiz ? depth * 0.62 : len * 0.62, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      ctx.globalAlpha = Math.min(0.75, Math.abs(env));
+      ctx.fill();
+      // bibir lekukan kena cahaya di sisi kain
+      ctx.beginPath();
+      ctx.ellipse(cx - ix * 1.5, cy - iy * 1.5,
+        horiz ? len * 0.92 : depth * 0.8, horiz ? depth * 0.8 : len * 0.92, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,.35)';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = Math.min(0.6, Math.abs(env) * 0.8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // pockets with gold rim
     for (const p of getPockets()) {
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 5, 0, Math.PI * 2);
@@ -865,12 +906,35 @@ function rotateByQuat(v: Vec3, qx: number, qy: number, qz: number, qw: number): 
 export function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, id: number, ball?: Ball) {
   const c = BALL_COLORS[id];
   const qx = ball?.qx ?? 0, qy = ball?.qy ?? 0, qz = ball?.qz ?? 0, qw = ball?.qw ?? 1;
-  // shadow
+  // memampat halus searah benturan lalu memantul balik sedikit
+  // (pegas teredam ~0,18 detik); bayangan dan kilau ikut bergerak
+  let squashS = 0;
+  let squashAng = 0;
+  if (ball?.squash && ball.squashStart !== undefined) {
+    const age = (performance.now() - ball.squashStart) / 1000;
+    if (age < 0.25) {
+      squashS = ball.squash * 0.11 * Math.exp(-age * 20) * Math.cos(age * 48);
+      squashAng = Math.atan2(ball.squashNy ?? 0, ball.squashNx ?? 1);
+    }
+  }
+  // shadow mengikuti memampatnya bola, tapi lebih lembut
   ctx.save();
+  if (squashS !== 0) {
+    ctx.translate(x, y); ctx.rotate(squashAng);
+    ctx.scale(1 - squashS * 0.55, 1 + squashS * 0.35);
+    ctx.rotate(-squashAng); ctx.translate(-x, -y);
+  }
   ctx.beginPath(); ctx.arc(x + 2.5, y + 3.5, BALL_R, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(0,0,0,.45)';
   ctx.fill();
   ctx.restore();
+  // badan bola: memampat searah sumbu benturan, mengembang menyamping
+  ctx.save();
+  if (squashS !== 0) {
+    ctx.translate(x, y); ctx.rotate(squashAng);
+    ctx.scale(1 - squashS, 1 + squashS * 0.6);
+    ctx.rotate(-squashAng); ctx.translate(-x, -y);
+  }
   // base
   const g = ctx.createRadialGradient(x - 4, y - 5, 1, x, y, BALL_R + 1);
   if (c.stripe) {
@@ -977,11 +1041,12 @@ export function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, id
   }
   ctx.restore();
 
-  // gloss tetap dari arah cahaya, tidak ikut berputar
+  // gloss dari arah cahaya; ikut bergeser halus saat bola memampat
   ctx.beginPath();
   ctx.ellipse(x - 4.5, y - 6, 5.5, 3.4, -0.5, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(255,255,255,.75)';
   ctx.fill();
+  ctx.restore();
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

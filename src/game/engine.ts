@@ -28,6 +28,34 @@ export interface Ball {
   sinkSounded?: boolean;
   sinkVx?: number; sinkVy?: number; // kecepatan saat tertangkap bibir lubang
   sinkWobble?: number; // amplitudo goyangan rahang lubang (bola tidak tepat tengah)
+  // memampat halus sesaat benturan (bantalan/bola): amplitudo 0..1,
+  // sumbu kompresi (nx,ny), waktu mulai — renderer menganimasikan
+  // pegasnya (memampat lalu memantul balik sedikit) ~0,18 detik
+  squash?: number; squashNx?: number; squashNy?: number; squashStart?: number;
+}
+
+// lekukan bantalan sesaat bola menekan: renderer menggambar bantalan
+// tertekan di titik ini lalu kembali seperti pegas karet
+export interface CushionDent { side: 'L' | 'R' | 'T' | 'B'; pos: number; amt: number; start: number; }
+const cushionDents: CushionDent[] = [];
+export function getCushionDents(): CushionDent[] {
+  const now = performance.now();
+  for (let i = cushionDents.length - 1; i >= 0; i--) {
+    if (now - cushionDents[i].start > 320) cushionDents.splice(i, 1);
+  }
+  return cushionDents;
+}
+
+function setSquash(b: Ball, amt: number, nx: number, ny: number) {
+  if (amt < 0.04) return;
+  // benturan baru yang lebih lemah tidak menimpa getaran yang masih kuat
+  const now = performance.now();
+  const age = b.squashStart !== undefined ? (now - b.squashStart) / 1000 : 9;
+  const current = (b.squash ?? 0) * Math.exp(-age * 18);
+  if (amt < current) return;
+  b.squash = Math.min(1, amt);
+  b.squashNx = nx; b.squashNy = ny;
+  b.squashStart = now;
 }
 
 export interface Pocket { x: number; y: number; r: number; }
@@ -240,17 +268,60 @@ export function stepPhysics(
     }
     if (nearPocket) continue;
     const speed = Math.hypot(b.vx, b.vy);
-    const restitution = Math.max(0.70, 0.84 - speed * 0.006);
-    const tangentKeep = 0.94;
+    // kecepatan keluar selalu lebih pelan: karet bantalan menyerap energi,
+    // makin kencang benturan makin besar serapannya
+    const restitution = Math.max(0.66, 0.82 - speed * 0.008);
+    // gesekan tangensial: benturan menyerempet mempertahankan lebih banyak
+    // kecepatan menyamping daripada benturan tegak lurus
+    const tangentKeepFor = (vn: number, vt: number) =>
+      0.90 + 0.06 * Math.min(1, Math.abs(vt) / (Math.abs(vn) + Math.abs(vt) + 1e-6));
+    // english mengubah sudut pantul secara wajar: dorongan menyamping
+    // sebanding spin dan keras benturan, dibatasi agar tidak melompat
+    const englishKick = (vn: number) =>
+      Math.max(-2.4, Math.min(2.4, b.spinX * (0.35 + Math.abs(vn) * 0.16)));
     let hit = false;
     let impact = 0;
-    if (b.x < L) { impact = Math.abs(b.vx); b.x = L; b.vx = Math.abs(b.vx) * restitution; b.vy = b.vy * tangentKeep + b.spinX * 0.55; hit = true; }
-    else if (b.x > R) { impact = Math.abs(b.vx); b.x = R; b.vx = -Math.abs(b.vx) * restitution; b.vy = b.vy * tangentKeep - b.spinX * 0.55; hit = true; }
-    if (b.y < T) { impact = Math.max(impact, Math.abs(b.vy)); b.y = T; b.vy = Math.abs(b.vy) * restitution; b.vx = b.vx * tangentKeep - b.spinX * 0.55; hit = true; }
-    else if (b.y > B) { impact = Math.max(impact, Math.abs(b.vy)); b.y = B; b.vy = -Math.abs(b.vy) * restitution; b.vx = b.vx * tangentKeep + b.spinX * 0.55; hit = true; }
+    // hanya memantul bila bergerak menuju bantalan, jadi bola boleh
+    // menekan masuk sedikit (lekukan) tanpa memicu pantulan berulang
+    const press = (vn: number) => Math.min(3.2, Math.abs(vn) * 0.22);
+    if (b.x < L && b.vx < 0) {
+      impact = Math.abs(b.vx);
+      b.x = L - press(b.vx);
+      b.vy = b.vy * tangentKeepFor(b.vx, b.vy) + englishKick(b.vx);
+      b.vx = Math.abs(b.vx) * restitution;
+      hit = true;
+      cushionDents.push({ side: 'L', pos: b.y, amt: Math.min(1, impact / 13), start: performance.now() });
+      setSquash(b, Math.min(1, impact / 11), 1, 0);
+    } else if (b.x > R && b.vx > 0) {
+      impact = Math.abs(b.vx);
+      b.x = R + press(b.vx);
+      b.vy = b.vy * tangentKeepFor(b.vx, b.vy) - englishKick(b.vx);
+      b.vx = -Math.abs(b.vx) * restitution;
+      hit = true;
+      cushionDents.push({ side: 'R', pos: b.y, amt: Math.min(1, impact / 13), start: performance.now() });
+      setSquash(b, Math.min(1, impact / 11), 1, 0);
+    }
+    if (b.y < T && b.vy < 0) {
+      impact = Math.max(impact, Math.abs(b.vy));
+      b.y = T - press(b.vy);
+      b.vx = b.vx * tangentKeepFor(b.vy, b.vx) - englishKick(b.vy);
+      b.vy = Math.abs(b.vy) * restitution;
+      hit = true;
+      cushionDents.push({ side: 'T', pos: b.x, amt: Math.min(1, impact / 13), start: performance.now() });
+      setSquash(b, Math.min(1, impact / 11), 0, 1);
+    } else if (b.y > B && b.vy > 0) {
+      impact = Math.max(impact, Math.abs(b.vy));
+      b.y = B + press(b.vy);
+      b.vx = b.vx * tangentKeepFor(b.vy, b.vx) + englishKick(b.vy);
+      b.vy = -Math.abs(b.vy) * restitution;
+      hit = true;
+      cushionDents.push({ side: 'B', pos: b.x, amt: Math.min(1, impact / 13), start: performance.now() });
+      setSquash(b, Math.min(1, impact / 11), 0, 1);
+    }
     if (hit) {
       res.cushionHit = true; b.spinX *= 0.55; b.spinY *= 0.7;
-      if (impact > 0.35) onCushionSound(Math.min(1, impact / 16));
+      // thud lembut tepat saat kontak, kerasnya mengikuti benturan
+      if (impact > 0.22) onCushionSound(Math.min(1, impact / 15));
     }
   }
 
@@ -304,6 +375,11 @@ export function stepPhysics(
                 trackFirst.done = true;
               }
             }
+            // getaran halus kedua bola searah benturan, besarnya
+            // mengikuti keras tabrakan
+            const vib = Math.min(1, Math.abs(vn) / 10);
+            setSquash(a, vib, nx, ny);
+            setSquash(c, vib, nx, ny);
             onCollideSound(Math.min(1, Math.abs(vn) / 12));
           }
         }

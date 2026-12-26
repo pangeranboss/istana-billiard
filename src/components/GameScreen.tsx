@@ -6,6 +6,7 @@ import { CUES, TABLES, pickBotCue, formatCoins } from '../data/gameData';
 import { BallIcon, CueStickVisual, OrientationToggle } from './shared';
 import { COUNTRIES } from './Profile';
 import { onWinSound } from '../game/engine';
+import { MusicControls } from './MusicPanel';
 
 const CHAT_LINES = ['Semoga beruntung! 🍀', 'Tembakan bagus! 👏', 'Wah, hampir masuk!', 'Giliranmu, tunjukkan skillmu! 🎱', 'Main yang sportif ya! 🤝', 'Istana Virtual memang seru! 👑'];
 
@@ -323,12 +324,15 @@ export default function GameScreen() {
       {/* ===== options ===== */}
       {showOptions && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,.6)' }} onClick={() => setShowOptions(false)}>
-          <div className="rounded-2xl p-5 border-2 border-yellow-500 w-full max-w-xs" style={{ background: 'linear-gradient(180deg,#16215c,#080d2a)' }} onClick={e => e.stopPropagation()}>
+          <div className="rounded-2xl p-5 border-2 border-yellow-500 w-full max-w-xs max-h-[92dvh] overflow-y-auto" style={{ background: 'linear-gradient(180deg,#16215c,#080d2a)' }} onClick={e => e.stopPropagation()}>
             <div className="font-black text-lg mb-3">⚙️ Opsi</div>
             <button onClick={() => setSoundOn(!soundOn)} className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 border border-white/20 bg-white/5 font-bold text-sm">
               <span className="flex items-center gap-2">{soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />} Suara</span>
               <span className={soundOn ? 'text-green-400' : 'text-white/40'}>{soundOn ? 'ON' : 'OFF'}</span>
             </button>
+            <div className="mt-3">
+              <MusicControls />
+            </div>
             <button onClick={() => { localStorage.removeItem('istana-virtual-save-v1'); window.location.reload(); }} className="w-full mt-2 rounded-xl px-3 py-2.5 border border-red-400/40 text-red-300 font-bold text-sm">Hapus Data</button>
             <button onClick={() => setShowOptions(false)} className="btn-glossy w-full mt-2 rounded-xl py-2.5 font-black border border-green-300" style={{ background: 'linear-gradient(180deg,#4ade80,#15803d)' }}>Tutup</button>
           </div>
