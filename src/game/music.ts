@@ -472,22 +472,38 @@ function resumeFileAudio() {
   }
 }
 
-// mulai hanya setelah klik/sentuh pertama pengguna (aturan browser)
+// Musik hanya bisa mulai setelah gestur pengguna (aturan browser).
+// ensureMusicPlaying dipanggil sinkron di dalam gestur itu (klik tombol
+// daftar username / klik pertama pengguna lama). Bila pengguna memilih
+// OFF, fungsi ini tidak memaksa musik menyala.
+function isMusicPlaying(): boolean {
+  if (state.mode === 'file') return !!fileAudio && !fileAudio.paused;
+  if (state.mode === 'bundled') return !!bundledAudio && !bundledAudio.paused;
+  return timer !== null;
+}
+
+export function ensureMusicPlaying() {
+  if (!state.on || isMusicPlaying()) return;
+  if (state.mode === 'file' && state.fileId) void playUploadedSong(state.fileId);
+  else if (state.mode === 'bundled') playBundledTrack(state.trackId);
+  else startMusic();
+}
+
+// Listener gestur TIDAK dilepas setelah percobaan pertama: bila browser
+// menolak play() (mis. pointerdown belum dihitung gestur di sebagian
+// browser HP), klik/sentuh berikutnya mencoba lagi sampai musik benar
+// benar berputar. Saat sudah berputar atau pengguna OFF, handler ini
+// tidak melakukan apa-apa.
 let autoArmed = false;
 export function initMusicAutoStart() {
   void refreshUploadedSongs();
   if (autoArmed) return;
   autoArmed = true;
-  const onFirst = () => {
-    window.removeEventListener('pointerdown', onFirst);
-    window.removeEventListener('keydown', onFirst);
-    if (!state.on) return;
-    if (state.mode === 'file' && state.fileId) void playUploadedSong(state.fileId);
-    else if (state.mode === 'bundled') playBundledTrack(state.trackId);
-    else startMusic();
-  };
-  window.addEventListener('pointerdown', onFirst);
-  window.addEventListener('keydown', onFirst);
+  const onGesture = () => { ensureMusicPlaying(); };
+  window.addEventListener('pointerdown', onGesture, { passive: true });
+  window.addEventListener('touchend', onGesture, { passive: true });
+  window.addEventListener('click', onGesture, { passive: true });
+  window.addEventListener('keydown', onGesture);
 }
 
 export function setMusicOn(on: boolean) {

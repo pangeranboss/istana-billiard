@@ -3,6 +3,7 @@ import { UserRound, Check } from 'lucide-react';
 import { ModalShell } from './shared';
 import { useGame } from '../store/GameContext';
 import { claimUsername } from '../game/heartbeat';
+import { ensureMusicPlaying } from '../game/music';
 
 // Daftar pertama kali: username saja, bebas huruf/angka,
 // tanpa password dan tanpa email. Tersimpan di perangkat dan
@@ -18,6 +19,11 @@ export default function RegisterUsername() {
 
   async function submit() {
     if (!valid || busy) return;
+    // Musik langsung ON dan berputar begitu daftar ditekan: dipanggil
+    // sinkron di dalam gestur klik/Enter sebelum await, karena setelah
+    // await izin putar dari browser bisa kedaluwarsa. Pengguna yang
+    // sebelumnya memilih OFF tidak dipaksa menyala.
+    ensureMusicPlaying();
     setBusy(true);
     setError('');
     const result = await claimUsername(player, username);
@@ -29,6 +35,9 @@ export default function RegisterUsername() {
     // 'offline' tetap boleh main: username tersimpan lokal dan
     // heartbeat berikutnya akan mencatatnya saat server terjangkau.
     registerUsername(username);
+    // jaga-jaga bila percobaan pertama ditolak browser dan gestur
+    // pengguna masih berlaku
+    ensureMusicPlaying();
   }
 
   return (
