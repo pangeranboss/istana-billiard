@@ -99,29 +99,29 @@ export default function GameScreen() {
   const timerPct = hud ? Math.max(0, (hud.timer / hud.timerMax) * 100) : 100;
 
   return (
-    <div className="relative w-full min-h-full flex flex-col" style={{ background: 'radial-gradient(ellipse at 50% 0%, #16215c 0%, #0a1138 50%, #04081f 100%)' }}>
-      {/* ===== TOP BAR ===== */}
-      <div className="flex items-center gap-1 sm:gap-2 px-1.5 sm:px-2 pt-2">
-        <button onClick={() => setShowMenu(true)} className="btn-glossy w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center border border-white/30 shrink-0" style={{ background: 'linear-gradient(180deg,#4ade80,#15803d)' }}>
+    <div className="relative w-full min-h-full flex flex-col" style={{ background: 'radial-gradient(ellipse at 50% 0%, #16215c 0%, #0a1138 50%, #04081f 100%)', ...(isLandscape ? { height: '100dvh', overflow: 'hidden' } : {}) }}>
+      {/* ===== TOP BAR (landscape: tipis seperti game pool, meja yang membesar) ===== */}
+      <div className={isLandscape ? 'flex items-center gap-1.5 px-1.5 pt-1 h-[54px] shrink-0' : 'flex items-center gap-1 sm:gap-2 px-1.5 sm:px-2 pt-2'}>
+        <button onClick={() => setShowMenu(true)} className={`btn-glossy rounded-lg flex items-center justify-center border border-white/30 shrink-0 ${isLandscape ? 'w-9 h-9' : 'w-8 h-8 sm:w-10 sm:h-10'}`} style={{ background: 'linear-gradient(180deg,#4ade80,#15803d)' }}>
           <Menu size={18} className="text-white" strokeWidth={3} />
         </button>
 
-        <PlayerCard name={player.name} level={player.level} avatar="🤴" active={hud?.turn === 'player'} group={hud?.playerGroup ?? null} potted={hud?.playerPotted ?? []} side="left" timerPct={hud?.turn === 'player' ? timerPct : 100} />
+        <PlayerCard compact={isLandscape} name={player.name} level={player.level} avatar="🤴" active={hud?.turn === 'player'} group={hud?.playerGroup ?? null} potted={hud?.playerPotted ?? []} side="left" timerPct={hud?.turn === 'player' ? timerPct : 100} />
 
         {/* pot center */}
         <div className="flex flex-col items-center shrink-0 mx-auto">
-          <div className="flex items-center gap-1 rounded-xl px-1.5 sm:px-3 py-0.5 sm:py-1 border-2 border-yellow-500" style={{ background: 'linear-gradient(180deg,#1a2450,#0a0f30)', boxShadow: '0 3px 10px rgba(0,0,0,.6)' }}>
-            <span className="text-sm sm:text-lg">🪙</span>
-            <span className="font-black text-yellow-300 text-xs sm:text-lg tabular-nums">{formatCoins(isPractice ? 0 : cfg.reward)}</span>
+          <div className={`flex items-center gap-1 rounded-xl border-2 border-yellow-500 ${isLandscape ? 'px-2 py-0' : 'px-1.5 sm:px-3 py-0.5 sm:py-1'}`} style={{ background: 'linear-gradient(180deg,#1a2450,#0a0f30)', boxShadow: '0 3px 10px rgba(0,0,0,.6)' }}>
+            <span className={isLandscape ? 'text-sm' : 'text-sm sm:text-lg'}>🪙</span>
+            <span className={`font-black text-yellow-300 tabular-nums ${isLandscape ? 'text-sm' : 'text-xs sm:text-lg'}`}>{formatCoins(isPractice ? 0 : cfg.reward)}</span>
           </div>
-          <div className="text-[9px] sm:text-xs font-bold mt-0.5 px-1.5 sm:px-2 py-0.5 rounded-full whitespace-nowrap" style={{ background: hud?.turn === 'player' ? 'linear-gradient(180deg,#2563eb,#1e3a8a)' : 'linear-gradient(180deg,#7f1d1d,#450a0a)', border: '1px solid rgba(255,255,255,.3)' }}>
+          <div className={`font-bold mt-0.5 rounded-full whitespace-nowrap ${isLandscape ? 'text-[9px] px-1.5 py-px' : 'text-[9px] sm:text-xs px-1.5 sm:px-2 py-0.5'}`} style={{ background: hud?.turn === 'player' ? 'linear-gradient(180deg,#2563eb,#1e3a8a)' : 'linear-gradient(180deg,#7f1d1d,#450a0a)', border: '1px solid rgba(255,255,255,.3)' }}>
             {isPractice ? 'Latihan' : hud?.turn === 'player' ? 'Giliran Anda' : `Giliran ${cfg.botName.split(' ')[0]}`}
           </div>
         </div>
 
-        <PlayerCard name={cfg.botName} level={cfg.mode === 'event' ? (cfg.level || 1) : 1} avatar={cfg.botAvatar} active={hud?.turn === 'bot'} group={hud?.botGroup ?? null} potted={hud?.botPotted ?? []} side="right" timerPct={hud?.turn === 'bot' ? timerPct : 100} bot />
+        <PlayerCard compact={isLandscape} name={cfg.botName} level={cfg.mode === 'event' ? (cfg.level || 1) : 1} avatar={cfg.botAvatar} active={hud?.turn === 'bot'} group={hud?.botGroup ?? null} potted={hud?.botPotted ?? []} side="right" timerPct={hud?.turn === 'bot' ? timerPct : 100} bot />
 
-        <button onClick={() => setShowOptions(true)} className="btn-glossy w-8 h-8 sm:w-10 sm:h-10 rounded-full hidden min-[420px]:flex items-center justify-center border border-white/30 shrink-0" style={{ background: 'linear-gradient(180deg,#475569,#1e293b)' }}>
+        <button onClick={() => setShowOptions(true)} className={`btn-glossy rounded-full hidden min-[420px]:flex items-center justify-center border border-white/30 shrink-0 ${isLandscape ? 'w-9 h-9' : 'w-8 h-8 sm:w-10 sm:h-10'}`} style={{ background: 'linear-gradient(180deg,#475569,#1e293b)' }}>
           <Settings size={16} className="text-white" />
         </button>
       </div>
@@ -134,15 +134,15 @@ export default function GameScreen() {
       )}
 
       {/* ===== MIDDLE ===== */}
-      <div className={`flex-1 flex gap-1.5 sm:gap-2 px-1.5 sm:px-2 py-1.5 min-h-0 ${isLandscape ? 'flex-row items-stretch' : 'flex-col items-stretch'}`}>
+      <div className={`flex-1 flex min-h-0 ${isLandscape ? 'flex-row items-stretch gap-1 px-1 py-1' : 'flex-col items-stretch gap-1.5 sm:gap-2 px-1.5 sm:px-2 py-1.5'}`}>
         {/* power slider */}
         {isLandscape ? (
           <PowerSliderVertical power={power} onChange={setPower} />
         ) : null}
 
         {/* table */}
-        <div className="flex-1 flex flex-col min-w-0 min-h-0 justify-center items-center">
-          <div className="rounded-2xl p-1 border-2 border-yellow-700/50 w-full" style={{ background: 'linear-gradient(180deg, rgba(30,20,10,.6), rgba(10,6,2,.6))', boxShadow: '0 10px 40px rgba(0,0,0,.6)', ...(isLandscape ? { maxWidth: 'calc((100vh - 175px) * 1.806)' } : {}) }}>
+        <div className="relative flex-1 flex flex-col min-w-0 min-h-0 justify-center items-center">
+          <div className={`rounded-2xl border-2 border-yellow-700/50 w-full ${isLandscape ? 'p-0.5' : 'p-1'}`} style={{ background: 'linear-gradient(180deg, rgba(30,20,10,.6), rgba(10,6,2,.6))', boxShadow: '0 10px 40px rgba(0,0,0,.6)', ...(isLandscape ? { maxWidth: 'min(100%, calc((100dvh - 66px) * 1.817))' } : {}) }}>
             <PoolTable
               key={round}
               ref={tableRef}
@@ -172,7 +172,15 @@ export default function GameScreen() {
               </button>
             </div>
           )}
-          {/* bottom message + shoot */}
+          {/* landscape: pesan pill kecil melayang di bawah meja, PUKUL di kolom kanan */}
+          {isLandscape && (
+            <div className="absolute bottom-1 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 rounded-full px-2.5 py-0.5 border border-white/20 max-w-[92%] pointer-events-none" style={{ background: 'rgba(5,10,35,.82)' }}>
+              <span className="text-[11px] shrink-0">🎱</span>
+              <span className="text-[10px] font-semibold text-white/90 truncate">{hud?.message || 'Memuat meja...'}</span>
+            </div>
+          )}
+          {/* bottom message + shoot (portrait) */}
+          {!isLandscape && (
           <div className="flex items-center gap-2 mt-1.5 w-full">
             <div className="flex-1 flex items-center gap-2 rounded-xl px-2 py-1.5 border border-white/20 min-w-0" style={{ background: 'rgba(5,10,35,.85)' }}>
               <span className="text-sm shrink-0">🎱</span>
@@ -190,6 +198,7 @@ export default function GameScreen() {
               <MessageCircle size={16} /> Obrolan
             </button>
           </div>
+          )}
           {showChat && (
             <div className="fixed bottom-20 right-4 z-40 rounded-xl px-3 py-2 text-sm font-bold border border-white/30 shadow-xl" style={{ background: 'linear-gradient(180deg,#1e3a8a,#0a1a4a)' }}>
               💬 {CHAT_LINES[chatIdx]}
@@ -199,29 +208,38 @@ export default function GameScreen() {
 
         {/* right controls (landscape) */}
         {isLandscape && (
-          <div className="flex flex-col items-center gap-2 shrink-0">
+          <div className="flex flex-col items-center justify-center gap-1.5 shrink-0 w-[62px]">
             <button onClick={() => setShowSpin(!showSpin)} className="flex flex-col items-center gap-0.5">
-              <div className="btn-glossy relative w-14 h-14 sm:w-[68px] sm:h-[68px] rounded-full border-[3px] border-yellow-500 overflow-hidden" style={{ background: 'radial-gradient(circle at 35% 30%, #fff, #cbd5e1 60%, #64748b)', boxShadow: '0 4px 14px rgba(0,0,0,.6)' }}>
+              <div className="btn-glossy relative w-[52px] h-[52px] rounded-full border-[3px] border-yellow-500 overflow-hidden" style={{ background: 'radial-gradient(circle at 35% 30%, #fff, #cbd5e1 60%, #64748b)', boxShadow: '0 4px 14px rgba(0,0,0,.6)' }}>
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 border-dashed border-slate-500/60" />
+                  <div className="w-8 h-8 rounded-full border-2 border-dashed border-slate-500/60" />
                 </div>
-                <div className="absolute w-2.5 h-2.5 rounded-full bg-red-600 border border-white shadow pointer-events-none" style={{ left: `calc(50% + ${spin.x * 18}px - 5px)`, top: `calc(50% + ${spin.y * 18}px - 5px)` }} />
+                <div className="absolute w-2.5 h-2.5 rounded-full bg-red-600 border border-white shadow pointer-events-none" style={{ left: `calc(50% + ${spin.x * 16}px - 5px)`, top: `calc(50% + ${spin.y * 16}px - 5px)` }} />
               </div>
-              <span className="text-[9px] sm:text-[11px] font-black text-white leading-none">SPIN</span>
-              <span className="text-[8px] sm:text-[10px] font-bold text-white/60 leading-none">Putaran</span>
+              <span className="text-[9px] font-black text-white leading-none">SPIN</span>
             </button>
             <button onClick={() => setShowCueList(!showCueList)} className="flex flex-col items-center gap-0.5">
-              <div className="btn-glossy w-14 h-14 sm:w-[68px] sm:h-[68px] rounded-full border-[3px] flex items-center justify-center text-2xl sm:text-3xl" style={{ borderColor: cue.glow, background: 'linear-gradient(180deg,#16215c,#080d2a)', boxShadow: `0 4px 14px rgba(0,0,0,.6), 0 0 14px ${cue.glow}66` }}>
+              <div className="btn-glossy w-[52px] h-[52px] rounded-full border-[3px] flex items-center justify-center text-2xl" style={{ borderColor: cue.glow, background: 'linear-gradient(180deg,#16215c,#080d2a)', boxShadow: `0 4px 14px rgba(0,0,0,.6), 0 0 14px ${cue.glow}66` }}>
                 🥢
               </div>
-              <span className="text-[9px] sm:text-[11px] font-black text-white leading-none">Tongkat</span>
-              <span className="text-[8px] sm:text-[10px] font-bold text-cyan-300 leading-none">Ganti</span>
+              <span className="text-[9px] font-black text-white leading-none">Tongkat</span>
             </button>
-            <div className="flex flex-col gap-1 mt-1">
+            <button
+              onClick={handleShoot}
+              disabled={hud?.turn !== 'player' || hud?.phase === 'moving' || hud?.phase === 'over'}
+              className="btn-glossy w-full rounded-xl px-1 py-2.5 font-black text-[13px] border-2 disabled:opacity-40"
+              style={{ background: 'linear-gradient(180deg,#4ade80,#15803d)', borderColor: '#86efac', boxShadow: '0 4px 0 rgba(0,0,0,.45), 0 8px 24px rgba(34,197,94,.4)', textShadow: '0 2px 0 rgba(0,0,0,.4)' }}
+            >
+              🎯 PUKUL
+            </button>
+            <div className="flex gap-1">
               {[25, 55, 85].map(v => (
-                <button key={v} onClick={() => setPower(v)} className={`text-[10px] font-black rounded-md px-2 py-1 border ${power === v ? 'border-yellow-300 text-yellow-200' : 'border-white/20 text-white/60'}`} style={{ background: power === v ? 'rgba(245,197,24,.2)' : 'rgba(255,255,255,.05)' }}>{v}</button>
+                <button key={v} onClick={() => setPower(v)} className={`text-[9px] font-black rounded-md px-0 w-[19px] py-0.5 border ${power === v ? 'border-yellow-300 text-yellow-200' : 'border-white/20 text-white/60'}`} style={{ background: power === v ? 'rgba(245,197,24,.2)' : 'rgba(255,255,255,.05)' }}>{v}</button>
               ))}
             </div>
+            <button onClick={() => { setShowChat(true); setChatIdx((chatIdx + 1) % CHAT_LINES.length); setTimeout(() => setShowChat(false), 2200); }} className="btn-glossy flex items-center justify-center w-9 h-9 rounded-full border border-white/25 shrink-0" style={{ background: 'linear-gradient(180deg,#334155,#0f172a)' }} aria-label="Obrolan">
+              <MessageCircle size={15} />
+            </button>
           </div>
         )}
       </div>
@@ -326,12 +344,12 @@ function PowerSliderVertical({ power, onChange }: { power: number; onChange: (p:
     onChange(Math.round(Math.max(0, Math.min(1, pct)) * 100));
   }
   return (
-    <div className="flex flex-col items-center rounded-xl border border-yellow-600/60 px-1 py-1 shrink-0" style={{ background: 'linear-gradient(180deg, rgba(15,22,55,.95), rgba(5,8,25,.95))', minWidth: 54 }}>
-      <span className="text-[9px] sm:text-[10px] font-black text-white/90 tracking-wide">KUAT</span>
+    <div className="flex flex-col items-center rounded-xl border border-yellow-600/60 px-1 py-1 shrink-0" style={{ background: 'linear-gradient(180deg, rgba(15,22,55,.95), rgba(5,8,25,.95))', minWidth: 46 }}>
+      <span className="text-[9px] font-black text-white/90 tracking-wide">KUAT</span>
       <div
         ref={ref}
-        className="relative flex-1 my-1 w-8 sm:w-9 rounded-full border border-white/25 overflow-visible cursor-pointer"
-        style={{ minHeight: 150, background: 'linear-gradient(180deg,#ef4444 0%,#f97316 30%,#facc15 55%,#22c55e 100%)', touchAction: 'none' }}
+        className="relative flex-1 my-1 w-7 rounded-full border border-white/25 overflow-visible cursor-pointer"
+        style={{ minHeight: 0, background: 'linear-gradient(180deg,#ef4444 0%,#f97316 30%,#facc15 55%,#22c55e 100%)', touchAction: 'none' }}
         onPointerDown={e => { dragging.current = true; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); setFromEvent(e); }}
         onPointerMove={e => { if (dragging.current) setFromEvent(e); }}
         onPointerUp={() => { dragging.current = false; }}
@@ -341,7 +359,7 @@ function PowerSliderVertical({ power, onChange }: { power: number; onChange: (p:
           <Zap size={12} className="text-white" />
         </div>
       </div>
-      <span className="text-[8px] sm:text-[9px] font-bold text-white/70">Kekuatan</span>
+      <span className="text-[8px] font-bold text-white/70">Kekuatan</span>
       <span className="text-xs font-black text-yellow-300 tabular-nums">{power}</span>
     </div>
   );
@@ -375,24 +393,35 @@ function PowerSliderHorizontal({ power, onChange }: { power: number; onChange: (
 }
 
 // ---------- player card ----------
-function PlayerCard({ name, level, avatar, active, group, potted, side, timerPct, bot = false }: {
-  name: string; level: number; avatar: string; active: boolean; group: 'solid' | 'stripe' | null; potted: number[]; side: 'left' | 'right'; timerPct: number; bot?: boolean;
+function PlayerCard({ name, level, avatar, active, group, potted, side, timerPct, bot = false, compact = false }: {
+  name: string; level: number; avatar: string; active: boolean; group: 'solid' | 'stripe' | null; potted: number[]; side: 'left' | 'right'; timerPct: number; bot?: boolean; compact?: boolean;
 }) {
   const myBalls = group === 'solid' ? [1, 2, 3, 4, 5, 6, 7] : group === 'stripe' ? [9, 10, 11, 12, 13, 14, 15] : [];
   return (
-    <div className={`flex items-center gap-1 sm:gap-1.5 rounded-xl border-2 px-1 sm:px-1.5 py-0.5 sm:py-1 min-w-0 flex-1 sm:flex-none ${side === 'right' ? 'flex-row-reverse' : ''} ${active ? 'border-green-400' : 'border-white/20'}`} style={{ background: active ? (bot ? 'linear-gradient(180deg,#7f1d1d,#450a0a)' : 'linear-gradient(180deg,#1e40af,#172554)') : 'linear-gradient(180deg, rgba(20,28,60,.9), rgba(8,12,35,.9))', boxShadow: active ? '0 0 14px rgba(34,197,94,.5)' : 'none', maxWidth: '31%' }}>
-      <div className="relative w-8 h-8 sm:w-11 sm:h-11 rounded-lg overflow-hidden border-2 border-yellow-500 shrink-0 flex items-center justify-center text-lg sm:text-2xl" style={{ background: 'linear-gradient(180deg,#1e3a8a,#0a1a4a)' }}>
+    <div className={`flex items-center rounded-xl border-2 min-w-0 ${compact ? 'gap-1.5 px-1.5 py-0.5 flex-1' : 'gap-1 sm:gap-1.5 px-1 sm:px-1.5 py-0.5 sm:py-1 flex-1 sm:flex-none'} ${side === 'right' ? 'flex-row-reverse' : ''} ${active ? 'border-green-400' : 'border-white/20'}`} style={{ background: active ? (bot ? 'linear-gradient(180deg,#7f1d1d,#450a0a)' : 'linear-gradient(180deg,#1e40af,#172554)') : 'linear-gradient(180deg, rgba(20,28,60,.9), rgba(8,12,35,.9))', boxShadow: active ? '0 0 14px rgba(34,197,94,.5)' : 'none', maxWidth: compact ? '34%' : '31%' }}>
+      <div className={`relative rounded-lg overflow-hidden border-2 border-yellow-500 shrink-0 flex items-center justify-center ${compact ? 'w-9 h-9 text-xl' : 'w-8 h-8 sm:w-11 sm:h-11 text-lg sm:text-2xl'}`} style={{ background: 'linear-gradient(180deg,#1e3a8a,#0a1a4a)' }}>
         {avatar}
         {active && <div className="absolute inset-0 border-2 border-green-400 rounded-lg animate-pulse" />}
       </div>
       <div className={`min-w-0 flex-1 ${side === 'right' ? 'text-right' : ''}`}>
-        <div className="font-black text-[11px] sm:text-sm truncate leading-tight">{name}</div>
+        <div className={`font-black truncate leading-tight ${compact ? 'text-xs' : 'text-[11px] sm:text-sm'}`}>{name}</div>
         <div className="flex items-center gap-1" style={{ flexDirection: side === 'right' ? 'row-reverse' : 'row' }}>
-          <span className="text-[8px] sm:text-[10px] font-bold text-cyan-300 bg-black/50 px-1 rounded whitespace-nowrap">Lv.{level}</span>
+          <span className={`font-bold text-cyan-300 bg-black/50 px-1 rounded whitespace-nowrap ${compact ? 'text-[9px]' : 'text-[8px] sm:text-[10px]'}`}>Lv.{level}</span>
           <div className="flex-1 min-w-[24px] h-1.5 rounded-full bg-black/60 overflow-hidden">
             <div className="h-full rounded-full transition-all" style={{ width: `${active ? timerPct : 100}%`, background: timerPct < 25 && active ? '#ef4444' : 'linear-gradient(90deg,#4ade80,#22d3ee)' }} />
           </div>
+          {compact && (
+            <div className="flex gap-[2px] shrink-0" style={{ flexDirection: side === 'right' ? 'row-reverse' : 'row' }}>
+              {(myBalls.length ? myBalls : [0, 0, 0, 0, 0, 0]).map((n, i) => {
+                if (n === 0) return <div key={i} className="w-3 h-3 rounded-full border border-yellow-600/70 bg-black/50" />;
+                return potted.includes(n)
+                  ? <div key={i}><BallIcon n={n} size={12} /></div>
+                  : <div key={i} className="w-3 h-3 rounded-full border border-white/30 bg-black/40" />;
+              })}
+            </div>
+          )}
         </div>
+        {!compact && (
         <div className="hidden min-[420px]:flex gap-[2px] mt-0.5" style={{ justifyContent: side === 'right' ? 'flex-end' : 'flex-start' }}>
           {(myBalls.length ? myBalls : [0, 0, 0, 0, 0, 0]).map((n, i) => {
             if (n === 0) return <div key={i} className="w-3 h-3 sm:w-4 sm:h-4 rounded-full border border-yellow-600/70 bg-black/50" />;
@@ -402,6 +431,7 @@ function PlayerCard({ name, level, avatar, active, group, potted, side, timerPct
               : <div key={i} className="w-3 h-3 sm:w-4 sm:h-4 rounded-full border border-white/30 bg-black/40" />;
           })}
         </div>
+        )}
       </div>
     </div>
   );

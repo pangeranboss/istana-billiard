@@ -173,10 +173,42 @@ input[type=range].power-range::-moz-range-thumb {
 
 canvas { touch-action: none; }
 
-/* menu landscape hp (layar pendek): padatkan agar semua tombol muat */
+/* menu landscape hp (layar pendek): pas satu layar, semua tombol muat tanpa kepotong */
 @media (max-height: 540px) and (min-width: 720px) {
-  .menu-root .menu-logo-col { transform: scale(.66); margin: -52px 0; }
-  .menu-root .menu-buttons { gap: 5px; }
-  .menu-root .menu-buttons > button > div { padding-top: 2px !important; padding-bottom: 2px !important; }
-  .menu-root .menu-buttons > button > div > div:first-child { width: 38px !important; height: 38px !important; }
+  .menu-root { height: 100dvh; min-height: 0; }
+  .menu-root .menu-topbar { padding-top: 4px; }
+  .menu-root .menu-topbar > div:first-child { padding-top: 2px; padding-bottom: 2px; }
+  .menu-root .menu-xpbar { display: none !important; }
+  .menu-root .menu-topbar button { padding-top: 2px; padding-bottom: 2px; }
+  .menu-root .menu-topbar button > span:first-of-type { font-size: 18px; line-height: 1; }
+  .menu-root .menu-topbar button > span:last-of-type { font-size: 10px; line-height: 1.1; }
+  .menu-root .menu-middle { padding-top: 2px; padding-bottom: 2px; }
+  .menu-root .menu-logo-col { transform: scale(.6); margin: -66px 0; }
+  .menu-root .menu-balls { display: none; }
+  .menu-root .menu-giftrow { margin-top: 6px; }
+  .menu-root .menu-buttons { gap: 4px; }
+  .menu-root .menu-buttons > button > div { padding-top: 3px !important; padding-bottom: 3px !important; }
+  .menu-root .menu-buttons > button > div > div:first-child { width: 36px !important; height: 36px !important; }
+  .menu-root .menu-buttons > button > div > div:first-child > span { font-size: 21px !important; }
+  .menu-root .menu-buttons > button > div > div:nth-child(2) > div:first-child { font-size: 19px; }
+  .menu-root .menu-buttons > button > div > div:nth-child(2) > div:nth-child(2) { font-size: 12px; }
+  .menu-root .menu-wa { padding-top: 3px; padding-bottom: 3px; font-size: 12px; }
+  .menu-root .menu-wa svg { width: 14px; height: 14px; }
+  .menu-root .menu-bottombar { padding-bottom: 4px; }
+  .menu-root .menu-bottombar button { padding-top: 3px; padding-bottom: 3px; }
+}
+
+/* menu portrait hp: pas satu layar, bar bawah + tombol Landscape kelihatan */
+@media (max-width: 719px) {
+  .menu-root { height: 100dvh; min-height: 0; }
+  .menu-root .menu-middle { padding-top: 4px; padding-bottom: 4px; gap: 6px; }
+  .menu-root .menu-logo-col { transform: scale(.8); margin: -26px 0; }
+  .menu-root .menu-balls { display: none; }
+  .menu-root .menu-buttons { gap: 6px; }
+  .menu-root .menu-buttons > button > div { padding-top: 5px !important; padding-bottom: 5px !important; }
+  .menu-root .menu-buttons > button > div > div:first-child { width: 44px !important; height: 44px !important; }
+  .menu-root .menu-buttons > button > div > div:first-child > span { font-size: 25px !important; }
+  .menu-root .menu-buttons > button > div > div:nth-child(2) > div:first-child { font-size: 21px; }
+  .menu-root .menu-buttons > button > div > div:nth-child(2) > div:nth-child(2) { font-size: 13px; }
+  .menu-root .menu-wa { padding-top: 4px; padding-bottom: 4px; }
 }
