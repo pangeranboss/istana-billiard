@@ -3,7 +3,7 @@ import { Menu, X, Settings, MessageCircle, Zap, RotateCcw, LogOut, Volume2, Volu
 import PoolTable, { PoolTableHandle, HudState } from './PoolTable';
 import { useGame } from '../store/GameContext';
 import { CUES, TABLES, formatCoins } from '../data/gameData';
-import { BallIcon } from './shared';
+import { BallIcon, OrientationToggle } from './shared';
 import { onWinSound } from '../game/engine';
 
 const CHAT_LINES = ['Semoga beruntung! 🍀', 'Tembakan bagus! 👏', 'Wah, hampir masuk!', 'Giliranmu, tunjukkan skillmu! 🎱', 'Main yang sportif ya! 🤝', 'Istana Virtual memang seru! 👑'];
@@ -121,15 +121,16 @@ export default function GameScreen() {
 
         <PlayerCard compact={isLandscape} name={cfg.botName} level={cfg.mode === 'event' ? (cfg.level || 1) : 1} avatar={cfg.botAvatar} active={hud?.turn === 'bot'} group={hud?.botGroup ?? null} potted={hud?.botPotted ?? []} side="right" timerPct={hud?.turn === 'bot' ? timerPct : 100} bot />
 
+        {isLandscape && <OrientationToggle showToast={showToast} className="!px-2 !py-1 !text-[10px]" />}
         <button onClick={() => setShowOptions(true)} className={`btn-glossy rounded-full hidden min-[420px]:flex items-center justify-center border border-white/30 shrink-0 ${isLandscape ? 'w-9 h-9' : 'w-8 h-8 sm:w-10 sm:h-10'}`} style={{ background: 'linear-gradient(180deg,#475569,#1e293b)' }}>
           <Settings size={16} className="text-white" />
         </button>
       </div>
 
-      {/* rotate hint portrait */}
+      {/* tombol Landscape portrait / Portrait landscape */}
       {!isLandscape && (
-        <div className="mx-2 mt-1 rounded-lg px-2 py-1 text-center text-[10px] font-bold text-yellow-200/90 border border-yellow-500/30" style={{ background: 'rgba(120,85,0,.2)' }}>
-          📱 Putar HP ke landscape untuk meja lebih besar & bidikan presisi!
+        <div className="flex justify-center mt-1">
+          <OrientationToggle showToast={showToast} />
         </div>
       )}
 

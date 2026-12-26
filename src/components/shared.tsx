@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { Smartphone } from 'lucide-react';
 import { BALL_COLORS } from '../data/gameData';
 
 // ---------- Mini ball icon ----------
@@ -98,5 +99,47 @@ export function ModalShell({ children, onClose, maxWidth = 560 }: { children: Re
         {children}
       </div>
     </div>
+  );
+}
+
+// ---------- Tombol toggle Landscape/Portrait ----------
+export function OrientationToggle({ showToast, className = '' }: { showToast?: (m: string) => void; className?: string }) {
+  const [isLandscape, setIsLandscape] = useState(() => window.innerWidth > window.innerHeight || !!document.fullscreenElement);
+  useEffect(() => {
+    const update = () => setIsLandscape(window.innerWidth > window.innerHeight || !!document.fullscreenElement);
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    document.addEventListener('fullscreenchange', update);
+    screen.orientation?.addEventListener?.('change', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+      document.removeEventListener('fullscreenchange', update);
+      screen.orientation?.removeEventListener?.('change', update);
+    };
+  }, []);
+  const toggle = async () => {
+    const orientation = screen.orientation as unknown as { lock?: (o: string) => Promise<void>; unlock?: () => void };
+    if (isLandscape) {
+      try { orientation?.unlock?.(); } catch { /* abaikan */ }
+      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* abaikan */ }
+      try { orientation?.unlock?.(); } catch { /* abaikan */ }
+      setIsLandscape(window.innerWidth > window.innerHeight);
+      showToast?.(window.innerWidth > window.innerHeight ? '📱 Putar HP ke portrait ya!' : '📱 Mode portrait aktif!');
+      return;
+    }
+    try { await document.documentElement.requestFullscreen?.(); } catch { /* browser menolak fullscreen */ }
+    try {
+      await orientation?.lock?.('landscape');
+      showToast?.('📱 Mode landscape aktif, selamat bermain!');
+    } catch {
+      showToast?.('📱 Putar HP ke landscape ya, biar meja membesar!');
+    }
+  };
+  return (
+    <button onClick={toggle} className={`btn-glossy flex items-center gap-1.5 rounded-full px-2.5 py-1.5 border border-cyan-300/60 text-cyan-100 text-xs font-black shrink-0 ${className}`} style={{ background: 'linear-gradient(180deg,#0e7490,#083344)' }}>
+      <Smartphone size={14} className={isLandscape ? '' : 'rotate-90'} /> {isLandscape ? 'Portrait' : 'Landscape'}
+    </button>
   );
 }

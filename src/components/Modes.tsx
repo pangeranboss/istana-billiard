@@ -16,9 +16,9 @@ export function VenuesScreen() {
   const botSkill = 0.25 + sel * 0.14;
 
   return (
-    <div className="w-full min-h-full flex flex-col" style={{ background: 'radial-gradient(ellipse at 50% -10%, #1e3a8a 0%, #0a1440 45%, #04081f 100%)' }}>
+    <div className="venues-root w-full min-h-full flex flex-col" style={{ background: 'radial-gradient(ellipse at 50% -10%, #1e3a8a 0%, #0a1440 45%, #04081f 100%)' }}>
       <TopBar compact />
-      <div className="flex items-center gap-2 px-3 mt-2">
+      <div className="venues-title flex items-center gap-2 px-3 mt-2">
         <button onClick={() => setScreen('menu')} className="btn-glossy w-10 h-10 rounded-xl flex items-center justify-center border border-white/25" style={{ background: 'linear-gradient(180deg,#ef4444,#991b1b)' }}>
           <ArrowLeft size={20} strokeWidth={3} />
         </button>
@@ -28,11 +28,11 @@ export function VenuesScreen() {
       </div>
 
       {/* venue carousel */}
-      <div className="flex-1 flex flex-col items-center justify-center px-3 py-2 max-w-3xl mx-auto w-full">
-        <div className="flex items-center gap-2 w-full justify-center">
-          <button onClick={() => setSel((sel + VENUES.length - 1) % VENUES.length)} className="btn-glossy w-10 h-16 rounded-xl border border-white/25 text-2xl font-black" style={{ background: 'rgba(255,255,255,.08)' }}>‹</button>
-          <div className="flex-1 max-w-md rounded-2xl overflow-hidden border-2 border-yellow-500/70" style={{ background: `linear-gradient(180deg, ${venue.color}33, rgba(5,8,25,.9)), linear-gradient(180deg,#16215c,#080d2a)`, boxShadow: `0 10px 40px ${venue.color}44` }}>
-            <div className="p-4 text-center relative">
+      <div className="venues-body flex-1 flex flex-col items-center justify-center px-3 py-2 max-w-3xl mx-auto w-full">
+        <div className="venues-cardwrap flex items-center gap-2 w-full justify-center">
+          <button onClick={() => setSel((sel + VENUES.length - 1) % VENUES.length)} className="venues-arrow btn-glossy w-10 h-16 rounded-xl border border-white/25 text-2xl font-black" style={{ background: 'rgba(255,255,255,.08)' }}>‹</button>
+          <div className="venues-card flex-1 max-w-md rounded-2xl overflow-hidden border-2 border-yellow-500/70" style={{ background: `linear-gradient(180deg, ${venue.color}33, rgba(5,8,25,.9)), linear-gradient(180deg,#16215c,#080d2a)`, boxShadow: `0 10px 40px ${venue.color}44` }}>
+            <div className="venues-cardpad p-4 text-center relative">
               {locked && (
                 <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1" style={{ background: 'rgba(0,0,0,.72)' }}>
                   <Lock size={36} className="text-white/80" />
@@ -41,28 +41,28 @@ export function VenuesScreen() {
                 </div>
               )}
               <div className="text-xs font-bold tracking-[.3em] text-white/60">DOWNTOWN</div>
-              <div className="font-cinzel font-black text-3xl sm:text-4xl" style={{ color: venue.color === '#dc2626' ? '#fca5a5' : '#fff', textShadow: `0 2px 0 #000, 0 0 20px ${venue.color}` }}>
+              <div className="venue-name font-cinzel font-black text-3xl sm:text-4xl" style={{ color: venue.color === '#dc2626' ? '#fca5a5' : '#fff', textShadow: `0 2px 0 #000, 0 0 20px ${venue.color}` }}>
                 {venue.name}
               </div>
-              <div className="font-black text-lg text-yellow-300">{venue.sub}</div>
-              <div className="flex items-center justify-center gap-4 mt-2 text-xs font-bold">
+              <div className="venue-sub font-black text-lg text-yellow-300">{venue.sub}</div>
+              <div className="venue-stats flex items-center justify-center gap-4 mt-2 text-xs font-bold">
                 <span className="bg-black/50 rounded-lg px-2 py-1">Menang: {player.wins} 🏆</span>
                 <span className="bg-yellow-500 text-black rounded-lg px-2 py-1">{player.trophies}/100 🏆</span>
                 <span className="bg-black/50 rounded-lg px-2 py-1">Kalah: {player.losses}</span>
               </div>
-              <div className="mt-3 rounded-xl p-3 border border-white/15" style={{ background: 'rgba(0,0,0,.4)' }}>
-                <div className="font-black text-xl">Hadiah: {formatCoins(venue.reward)} 🪙</div>
+              <div className="venue-info mt-3 rounded-xl p-3 border border-white/15" style={{ background: 'rgba(0,0,0,.4)' }}>
+                <div className="venue-reward font-black text-xl">Hadiah: {formatCoins(venue.reward)} 🪙</div>
                 <div className="text-sm text-white/70 font-semibold mt-1 flex items-center justify-center gap-1"><Users size={14} /> Pemain Online: {venue.online.toLocaleString('id-ID')}</div>
                 <div className="font-black mt-1">Biaya masuk: {formatCoins(venue.entry)} 🪙</div>
                 <div className="text-xs text-white/50">{venue.desc}</div>
               </div>
             </div>
           </div>
-          <button onClick={() => setSel((sel + 1) % VENUES.length)} className="btn-glossy w-10 h-16 rounded-xl border border-white/25 text-2xl font-black" style={{ background: 'rgba(255,255,255,.08)' }}>›</button>
+          <button onClick={() => setSel((sel + 1) % VENUES.length)} className="venues-arrow btn-glossy w-10 h-16 rounded-xl border border-white/25 text-2xl font-black" style={{ background: 'rgba(255,255,255,.08)' }}>›</button>
         </div>
 
         {/* dots */}
-        <div className="flex gap-1.5 mt-2">
+        <div className="venues-dots flex gap-1.5 mt-2">
           {VENUES.map((_, i) => (
             <button key={i} onClick={() => setSel(i)} className="rounded-full transition-all" style={{ width: i === sel ? 22 : 9, height: 9, background: i === sel ? '#f5c518' : 'rgba(255,255,255,.25)' }} />
           ))}
@@ -78,12 +78,12 @@ export function VenuesScreen() {
             startGame({ mode: 'vsAI', venueId: venue.id, botName: bots[bi], botAvatar: avs[bi], botSkill: Math.min(0.9, botSkill), entry: venue.entry, reward: venue.reward, xpReward: 50 + sel * 25 });
           }}
           disabled={locked}
-          className="btn-glossy mt-3 rounded-2xl px-10 py-3.5 font-black text-xl border-2 border-green-300 flex items-center gap-2 disabled:opacity-40"
+          className="venues-play btn-glossy mt-3 rounded-2xl px-10 py-3.5 font-black text-xl border-2 border-green-300 flex items-center gap-2 disabled:opacity-40"
           style={{ background: 'linear-gradient(180deg,#4ade80,#15803d)', boxShadow: '0 4px 0 rgba(0,0,0,.45), 0 8px 28px rgba(34,197,94,.45)' }}
         >
           <Play size={22} /> MAIN SEKARANG
         </button>
-        <div className="text-[11px] text-white/50 mt-1.5">Menangkan semua trofi untuk mendapatkan cincin juara 💍</div>
+        <div className="venues-note text-[11px] text-white/50 mt-1.5">Menangkan semua trofi untuk mendapatkan cincin juara 💍</div>
       </div>
     </div>
   );
