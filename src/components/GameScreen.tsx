@@ -20,7 +20,7 @@ function useLandscape() {
 }
 
 export default function GameScreen() {
-  const { player, gameConfig, setScreen, recordWin, recordLoss, unlockNextLevel, showToast, selectCue, addCoins, addXP } = useGame();
+  const { player, gameConfig, setScreen, recordWin, recordLoss, addBallsPotted, unlockNextLevel, showToast, selectCue, addCoins, addXP } = useGame();
   const tableRef = useRef<PoolTableHandle>(null);
   const [power, setPower] = useState(55);
   const [spin, setSpin] = useState({ x: 0, y: 0 });
@@ -41,9 +41,13 @@ export default function GameScreen() {
   const table = TABLES.find(t => t.id === player.selectedTable) || TABLES[0];
   const isPractice = cfg.mode === 'practice';
 
+  const pottedSeenRef = useRef(0);
   const handleHUD = useCallback((h: HudState) => {
     setHud(h);
-  }, []);
+    const c = h.playerPotted.length;
+    if (c > pottedSeenRef.current) addBallsPotted(c - pottedSeenRef.current);
+    pottedSeenRef.current = c;
+  }, [addBallsPotted]);
 
   const handleEnd = useCallback((won: boolean, reason: string) => {
     if (isPractice) {
@@ -54,11 +58,11 @@ export default function GameScreen() {
       return;
     }
     if (won) {
-      recordWin(cfg.reward, cfg.xpReward);
+      recordWin(cfg.reward, cfg.xpReward, { venueId: cfg.venueId, tournament: cfg.mode === 'event' });
       if (cfg.mode === 'event' && cfg.level) unlockNextLevel(cfg.level);
       onWinSound();
     } else {
-      recordLoss();
+      recordLoss({ tournament: cfg.mode === 'event' });
       addCoins(10);
       addXP(10);
     }
@@ -74,7 +78,7 @@ export default function GameScreen() {
   const handleQuit = (forfeit: boolean) => {
     setShowMenu(false);
     if (forfeit && !result && !isPractice) {
-      recordLoss();
+      recordLoss({ tournament: cfg.mode === 'event' });
       showToast('Anda menyerah. Koin taruhan hangus.');
     }
     setScreen('menu');
@@ -91,6 +95,7 @@ export default function GameScreen() {
     }
     setResult(null);
     setHud(null);
+    pottedSeenRef.current = 0;
     setPower(55);
     setSpin({ x: 0, y: 0 });
     setRound(r => r + 1);

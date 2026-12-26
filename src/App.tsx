@@ -3,6 +3,7 @@ import TermsPopup from './components/TermsPopup';
 import MainMenu from './components/MainMenu';
 import GameScreen from './components/GameScreen';
 import Shops from './components/Shops';
+import Profile from './components/Profile';
 import { VenuesScreen, EventScreen, MinigameScreen, LeaderboardScreen, RewardsScreen } from './components/Modes';
 
 function Shell() {
@@ -19,6 +20,7 @@ function Shell() {
       {screen === 'game' && <GameScreen key="game" />}
       {screen === 'leaderboard' && <LeaderboardScreen />}
       {screen === 'rewards' && <RewardsScreen />}
+      {screen === 'profile' && <Profile />}
 
       {/* toast */}
       {toast && (

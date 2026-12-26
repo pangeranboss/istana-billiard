@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { CUES, TABLES, LEVELS } from '../data/gameData';
 
-export type Screen = 'menu' | 'venues' | 'event' | 'minigame' | 'shop' | 'game' | 'leaderboard' | 'rewards';
+export type Screen = 'menu' | 'venues' | 'event' | 'minigame' | 'shop' | 'game' | 'leaderboard' | 'rewards' | 'profile';
 
 export interface GameConfig {
   mode: 'practice' | 'vsAI' | 'event';
@@ -32,6 +32,21 @@ export interface PlayerState {
   unlockedLevel: number;
   acceptedTerms: boolean;
   lastDaily: string;
+  avatar: string;
+  profileEmoji: string;
+  country: string;
+  uniqueId: string;
+  ballsPotted: number;
+  totalCoinsWon: number;
+  streak: number;
+  bestStreak: number;
+  vipPoints: number;
+  tournamentsPlayed: number;
+  tournamentsWon: number;
+  venueWins: string[];
+  claimedTrophyRewards: number[];
+  supportReceived: number;
+  supportSent: number;
 }
 
 const DEFAULT_PLAYER: PlayerState = {
@@ -51,6 +66,21 @@ const DEFAULT_PLAYER: PlayerState = {
   unlockedLevel: 1,
   acceptedTerms: false,
   lastDaily: '',
+  avatar: '',
+  profileEmoji: '🤴',
+  country: 'ID',
+  uniqueId: '',
+  ballsPotted: 0,
+  totalCoinsWon: 0,
+  streak: 0,
+  bestStreak: 0,
+  vipPoints: 0,
+  tournamentsPlayed: 0,
+  tournamentsWon: 0,
+  venueWins: [],
+  claimedTrophyRewards: [],
+  supportReceived: 0,
+  supportSent: 0,
 };
 
 interface GameContextType {
@@ -67,8 +97,11 @@ interface GameContextType {
   buyTable: (id: string) => boolean;
   selectTable: (id: string) => void;
   acceptTerms: () => void;
-  recordWin: (coins: number, xp: number) => void;
-  recordLoss: (level?: number) => void;
+  recordWin: (coins: number, xp: number, opts?: { venueId?: string; tournament?: boolean }) => void;
+  recordLoss: (opts?: { tournament?: boolean }) => void;
+  addBallsPotted: (n: number) => void;
+  updateProfile: (patch: Partial<Pick<PlayerState, 'avatar' | 'profileEmoji' | 'country'>>) => void;
+  claimTrophyReward: (milestone: number, reward: number) => boolean;
   unlockNextLevel: (lvl: number) => void;
   claimDaily: () => boolean;
   toast: string | null;
@@ -78,15 +111,23 @@ interface GameContextType {
 
 const GameContext = createContext<GameContextType | null>(null);
 
+function makeUniqueId(): string {
+  const d = () => Math.floor(Math.random() * 10);
+  const g = (n: number) => Array.from({ length: n }, d).join('');
+  return `${g(3)}-${g(3)}-${g(3)}-${g(1)}`;
+}
+
 function loadSave(): PlayerState {
   try {
     const raw = localStorage.getItem('istana-virtual-save-v1');
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_PLAYER, ...parsed };
+      const merged = { ...DEFAULT_PLAYER, ...parsed };
+      if (!merged.uniqueId) merged.uniqueId = makeUniqueId();
+      return merged;
     }
   } catch {}
-  return DEFAULT_PLAYER;
+  return { ...DEFAULT_PLAYER, uniqueId: makeUniqueId() };
 }
 
 export function GameProvider({ children }: { children: React.ReactNode }) {
@@ -180,18 +221,50 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     setScreen('game');
   }, []);
 
-  const recordWin = useCallback((coins: number, xp: number) => {
+  const recordWin = useCallback((coins: number, xp: number, opts?: { venueId?: string; tournament?: boolean }) => {
     setPlayer(p => {
       let xpV = p.xp + xp;
       let level = p.level;
       let xpNext = p.xpNext;
       while (xpV >= xpNext) { xpV -= xpNext; level += 1; xpNext = Math.round(xpNext * 1.35); }
-      return { ...p, coins: p.coins + coins, xp: xpV, level, xpNext, wins: p.wins + 1, trophies: p.trophies + 1 };
+      const streak = p.streak + 1;
+      return {
+        ...p, coins: p.coins + coins, xp: xpV, level, xpNext,
+        wins: p.wins + 1, trophies: p.trophies + 1,
+        totalCoinsWon: p.totalCoinsWon + Math.max(0, coins),
+        streak, bestStreak: Math.max(p.bestStreak, streak),
+        vipPoints: p.vipPoints + 10,
+        tournamentsPlayed: p.tournamentsPlayed + (opts?.tournament ? 1 : 0),
+        tournamentsWon: p.tournamentsWon + (opts?.tournament ? 1 : 0),
+        venueWins: opts?.venueId && !p.venueWins.includes(opts.venueId) ? [...p.venueWins, opts.venueId] : p.venueWins,
+      };
     });
   }, []);
 
-  const recordLoss = useCallback(() => {
-    setPlayer(p => ({ ...p, losses: p.losses + 1 }));
+  const recordLoss = useCallback((opts?: { tournament?: boolean }) => {
+    setPlayer(p => ({
+      ...p, losses: p.losses + 1, streak: 0, vipPoints: p.vipPoints + 2,
+      tournamentsPlayed: p.tournamentsPlayed + (opts?.tournament ? 1 : 0),
+    }));
+  }, []);
+
+  const addBallsPotted = useCallback((n: number) => {
+    if (n <= 0) return;
+    setPlayer(p => ({ ...p, ballsPotted: p.ballsPotted + n }));
+  }, []);
+
+  const updateProfile = useCallback((patch: Partial<Pick<PlayerState, 'avatar' | 'profileEmoji' | 'country'>>) => {
+    setPlayer(p => ({ ...p, ...patch }));
+  }, []);
+
+  const claimTrophyReward = useCallback((milestone: number, reward: number) => {
+    let ok = false;
+    setPlayer(p => {
+      if (p.trophies < milestone || p.claimedTrophyRewards.includes(milestone)) return p;
+      ok = true;
+      return { ...p, coins: p.coins + reward, claimedTrophyRewards: [...p.claimedTrophyRewards, milestone] };
+    });
+    return ok;
   }, []);
 
   const unlockNextLevel = useCallback((lvl: number) => {
@@ -214,7 +287,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <GameContext.Provider value={{ player, screen, setScreen, gameConfig, startGame, addCoins, addCash, addXP, buyCue, selectCue, buyTable, selectTable, acceptTerms, recordWin, recordLoss, unlockNextLevel, claimDaily, toast, showToast, updateName }}>
+    <GameContext.Provider value={{ player, screen, setScreen, gameConfig, startGame, addCoins, addCash, addXP, buyCue, selectCue, buyTable, selectTable, acceptTerms, recordWin, recordLoss, addBallsPotted, updateProfile, claimTrophyReward, unlockNextLevel, claimDaily, toast, showToast, updateName }}>
       {children}
     </GameContext.Provider>
   );

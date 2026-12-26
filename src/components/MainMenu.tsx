@@ -13,8 +13,8 @@ export function TopBar({ compact = false }: { compact?: boolean }) {
   return (
     <div className="menu-topbar w-full flex items-center gap-1 sm:gap-2 px-1.5 sm:px-3 pt-2">
       {/* profile */}
-      <div className="flex items-center gap-1.5 rounded-xl border border-yellow-500/50 pl-1 pr-1.5 sm:pr-3 py-1 shrink-0" style={{ background: 'linear-gradient(180deg, rgba(25,35,80,.95), rgba(8,12,40,.95))', boxShadow: '0 3px 10px rgba(0,0,0,.5)' }}>
-        <AvatarFrame emoji="🤴" level={player.level} size={compact ? 34 : 44} />
+      <button onClick={() => setScreen('profile')} aria-label="Buka profil" className="btn-glossy flex items-center gap-1.5 rounded-xl border border-yellow-500/50 pl-1 pr-1.5 sm:pr-3 py-1 shrink-0 text-left" style={{ background: 'linear-gradient(180deg, rgba(25,35,80,.95), rgba(8,12,40,.95))', boxShadow: '0 3px 10px rgba(0,0,0,.5)' }}>
+        <AvatarFrame emoji={player.profileEmoji || '🤴'} image={player.avatar || undefined} level={player.level} size={compact ? 34 : 44} />
         <div className="min-w-0 hidden min-[400px]:block">
           <div className="flex items-center gap-1">
             <Crown size={12} className="text-yellow-400 shrink-0" />
@@ -25,7 +25,7 @@ export function TopBar({ compact = false }: { compact?: boolean }) {
             <div className="h-full rounded-full transition-all" style={{ width: `${xpPct}%`, background: 'linear-gradient(90deg,#22d3ee,#2563eb)', boxShadow: '0 0 6px #22d3ee' }} />
           </div>
         </div>
-      </div>
+      </button>
 
       {/* icon buttons */}
       <div className="grid grid-cols-4 gap-1 sm:gap-2">
