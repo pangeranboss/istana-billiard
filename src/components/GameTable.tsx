@@ -2,6 +2,9 @@
 
 import {
   Camera,
+  Coins,
+  Crown,
+  Menu,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
@@ -84,11 +87,12 @@ function initialGame(mode: GameMode, challenge: ChallengeDefinition): GameState 
   };
 }
 
-function SpinControl({ value, onChange, disabled, spinStat }: {
+function SpinControl({ value, onChange, disabled, spinStat, compact = false }: {
   value: { x: number; y: number };
   onChange: (value: { x: number; y: number }) => void;
   disabled: boolean;
   spinStat: number;
+  compact?: boolean;
 }) {
   const pad = useRef<HTMLDivElement>(null);
   const update = (clientX: number, clientY: number) => {
@@ -104,8 +108,8 @@ function SpinControl({ value, onChange, disabled, spinStat }: {
     onChange({ x: x / 0.82, y: -y / 0.82 });
   };
   return (
-    <div className={`spin-control ${disabled ? "is-disabled" : ""}`}>
-      <div className="control-label"><span>SPIN BOLA PUTIH</span><b>{spinStat}</b></div>
+    <div className={`spin-control ${compact ? "compact" : ""} ${disabled ? "is-disabled" : ""}`}>
+      {!compact && <div className="control-label"><span>SPIN BOLA PUTIH</span><b>{spinStat}</b></div>}
       <div
         ref={pad}
         className="spin-pad"
@@ -130,7 +134,7 @@ function SpinControl({ value, onChange, disabled, spinStat }: {
           style={{ left: `${50 + value.x * 41}%`, top: `${50 - value.y * 41}%` }}
         />
       </div>
-      <button className="spin-reset" onClick={() => onChange({ x: 0, y: 0 })} disabled={disabled}>Titik tengah</button>
+      {compact ? <span className="spin-caption">SPIN<small>Putaran</small></span> : <button className="spin-reset" onClick={() => onChange({ x: 0, y: 0 })} disabled={disabled}>Titik tengah</button>}
     </div>
   );
 }
@@ -149,6 +153,10 @@ interface GameTableProps {
   onNextChallenge: () => void;
   onExit: () => void;
   onOpenHelp: () => void;
+  playerName: string;
+  playerLevel: number;
+  coins: number;
+  onOpenCues: () => void;
 }
 
 export default function GameTable({
@@ -165,6 +173,10 @@ export default function GameTable({
   onNextChallenge,
   onExit,
   onOpenHelp,
+  playerName,
+  playerLevel,
+  coins,
+  onOpenCues,
 }: GameTableProps) {
   const challenge = useMemo(() => getChallenge(challengeLevel), [challengeLevel]);
   const engine = useMemo(() => {
@@ -181,6 +193,7 @@ export default function GameTable({
   const [power, setPower] = useState(0.58);
   const [spin, setSpin] = useState({ x: 0, y: 0 });
   const [cameraView, setCameraView] = useState<"room" | "top">("room");
+  const [tableMenu, setTableMenu] = useState(false);
   const [hudTick, setHudTick] = useState(0);
   const resultRecorded = useRef(false);
   const shotContext = useRef<{ shooter: Turn; legal: number[]; onEight: boolean }>({ shooter: "player", legal: [], onEight: false });
@@ -544,6 +557,11 @@ export default function GameTable({
   const groupLabel = (group: Group | null) => group === "solid" ? "SOLID 1–7" : group === "stripe" ? "STRIPES 9–15" : "TERBUKA";
   const starsAtSessionStart = useRef(previousStars).current;
   const reward = calculateReward(mode, game.status === "won", challengeLevel, difficulty, starsAtSessionStart > 0);
+  const xpReward = mode === "practice" ? Math.min(50, Math.floor(game.playerScore / 100)) : game.status === "won" ? 90 + (mode === "challenge" ? challengeLevel * 4 : difficulty === "master" ? 100 : 40) : 25;
+  const pocketedOf = (group: Group | null) => group ? pocketed.filter((n) => ballGroup(n) === group) : [];
+  const playerPots = mode === "ai" ? pocketedOf(game.groups.player) : pocketed;
+  const aiPots = mode === "ai" ? pocketedOf(game.groups.ai) : [];
+  const opponentName = mode === "ai" ? "Komputer" : mode === "challenge" ? `Level ${challengeLevel}` : "Latihan";
 
   return (
     <section className="game-shell" aria-label="Meja permainan biliar">
@@ -578,6 +596,46 @@ export default function GameTable({
           onAim={setAngle}
           onPlace={placeCue}
         />
+        <div className="pool-hud" aria-label="Bar pemain">
+          <button className="pool-hamburger" onClick={() => setTableMenu((open) => !open)} aria-label="Menu meja"><Menu size={22} /></button>
+          {tableMenu && (
+            <div className="pool-table-menu">
+              <button onClick={() => setTableMenu(false)}>Tutup</button>
+              <button onClick={() => { setTableMenu(false); onOpenCues(); }}>Cue</button>
+              <button onClick={() => { setTableMenu(false); onOpenHelp(); }}>Opsi</button>
+              <button onClick={() => { savePractice(); onExit(); }}>Keluar</button>
+            </div>
+          )}
+          <div className={`pool-player ${game.turn === "player" ? "active" : ""}`}>
+            <span className="pool-avatar"><Crown size={22} /></span>
+            <div className="pool-player-info">
+              <b>{playerName}</b><small>Lv. {playerLevel} · {mode === "ai" ? groupLabel(game.groups.player) : `${game.playerScore} poin`}</small>
+              <span className="pool-pots">{Array.from({ length: 7 }, (_, i) => playerPots[i] ? <i key={i} className={`mini-ball ball-${playerPots[i]}`}>{playerPots[i]}</i> : <i key={i} className="pool-pot-empty" />)}</span>
+            </div>
+          </div>
+          <div className="pool-center-coins"><Coins size={17} /><b>{coins.toLocaleString("id-ID")}</b></div>
+          <div className={`pool-player right ${game.turn === "ai" ? "active" : ""}`}>
+            <div className="pool-player-info">
+              <b>{opponentName}</b><small>{mode === "ai" ? `Lv. 1 · ${groupLabel(game.groups.ai)}` : mode === "challenge" ? `Sisa ${game.shotsLeft} pukulan` : "Bebas"}</small>
+              <span className="pool-pots">{Array.from({ length: 7 }, (_, i) => aiPots[i] ? <i key={i} className={`mini-ball ball-${aiPots[i]}`}>{aiPots[i]}</i> : <i key={i} className="pool-pot-empty" />)}</span>
+            </div>
+            <span className="pool-avatar cpu">{mode === "ai" ? "CPU" : <Trophy size={20} />}</span>
+          </div>
+        </div>
+        <div className={`pool-power ${!isPlayerReady ? "is-disabled" : ""}`}>
+          <span>KUAT</span>
+          <input aria-label="Kekuatan pukulan" type="range" min="6" max="100" value={Math.round(power * 100)} disabled={!isPlayerReady}
+            onChange={(event) => setPower(Number(event.target.value) / 100)}
+            style={{ "--power": `${power * 100}%` } as React.CSSProperties} />
+          <small>Kekuatan<br />{Math.round(power * 100)}%</small>
+        </div>
+        <div className="pool-side-controls">
+          <SpinControl value={spin} onChange={setSpin} disabled={!isPlayerReady} spinStat={cue.spin} compact />
+          <button className="pool-cue-button" onClick={onOpenCues} aria-label="Ganti cue"><span className="pool-cue-icon" /><small>Cue<small>Ganti</small></small></button>
+          <button className="pool-shoot" disabled={!isPlayerReady} onClick={() => performShot(false)}>
+            {game.phase === "rolling" ? "BERGERAK" : game.phase === "placing" ? "PASANG" : game.turn === "ai" ? "CPU" : "PUKUL"}
+          </button>
+        </div>
         <div className={`turn-banner ${game.turn === "ai" ? "opponent" : ""}`}>
           <span className="turn-pulse" />
           {game.phase === "placing" ? "SENTUH POSISI BOLA PUTIH" : game.phase === "ai-thinking" ? "KOMPUTER BERPIKIR" : game.turn === "ai" ? "GILIRAN KOMPUTER" : "GILIRAN ANDA"}
@@ -589,18 +647,19 @@ export default function GameTable({
           <div className="result-overlay">
             <div className={`result-card ${game.status}`}>
               <div className="result-emblem">{game.status === "won" ? <Trophy size={34} /> : <RotateCcw size={32} />}</div>
+              <div className="winner-vs"><span className="winner-face"><Crown size={26} /><small>{playerName}</small></span><b>VS</b><span className="winner-face cpu">{mode === "ai" ? "CPU" : <Trophy size={24} />}<small>{opponentName}</small></span></div>
               <span className="eyebrow">{mode === "challenge" ? `LEVEL ${challengeLevel}` : "PERTANDINGAN SELESAI"}</span>
-              <h2>{game.status === "won" ? "Luar Biasa!" : "Coba Lagi"}</h2>
+              <h2>{game.status === "won" ? "Pemenang" : mode === "ai" ? "Komputer Menang" : "Coba Lagi"}</h2>
               {mode === "challenge" && game.status === "won" && (
                 <div className="result-stars">{[1, 2, 3].map((star) => <Sparkles key={star} className={star <= game.stars ? "earned" : ""} size={25} />)}</div>
               )}
               <p>{game.message}</p>
               <div className="result-stats">
                 <span>SKOR <b>{game.playerScore.toLocaleString("id-ID")}</b></span>
-                {mode !== "practice" && <span>KOIN <b>+{reward}</b></span>}
+                {mode !== "practice" && <span>KOIN <b>+{reward}</b></span>}<span>XP <b>+{xpReward}</b></span>
               </div>
               <div className="result-actions">
-                <button className="button secondary" onClick={onExit}>Pilih Mode</button>
+                <button className="button secondary" onClick={onExit}><ChevronLeft size={16} /> Kembali</button>
                 <button className="button secondary" onClick={onRestart}><RotateCcw size={16} /> Main Lagi</button>
                 {mode === "challenge" && game.status === "won" && challengeLevel < 50 && (
                   <button className="button gold" onClick={onNextChallenge}>Level {challengeLevel + 1}<ChevronRight size={17} /></button>

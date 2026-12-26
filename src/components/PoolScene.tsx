@@ -116,14 +116,21 @@ function makeFeltTexture(table: TableDefinition) {
     context.textBaseline = "middle";
     context.shadowColor = "rgba(0,0,0,.28)";
     context.shadowBlur = 5;
-    context.fillStyle = table.id === "gold" ? "#fff0b5" : "#e6d4a5";
-    context.font = "700 104px Georgia, serif";
-    context.fillText("ISTANA VIRTUAL", 0, 0, 1240);
+    context.fillStyle = table.id === "gold" ? "#fff0b5" : "#f3d99f";
+    context.font = "64px Georgia, serif";
+    context.fillText("\u265B", 0, -150);
+    context.fillStyle = table.id === "gold" ? "#fff0b5" : "#eaf4ff";
+    context.font = "700 128px Georgia, serif";
+    context.fillText("ISTANA", 0, -42, 1100);
+    context.fillStyle = table.id === "gold" ? "#fff0b5" : "#f3d99f";
+    context.font = "700 72px Georgia, serif";
+    context.letterSpacing = "26px";
+    context.fillText("VIRTUAL", 12, 52, 1100);
     context.shadowBlur = 0;
     context.fillStyle = `${table.accent}c8`;
-    context.font = "600 25px Arial, sans-serif";
+    context.font = "600 23px Arial, sans-serif";
     context.letterSpacing = "8px";
-    context.fillText("PREMIUM BILLIARD CLUB", 0, 83);
+    context.fillText("PREMIUM BILLIARD CLUB", 0, 122);
     context.restore();
 
     context.fillStyle = `${table.accent}90`;
@@ -139,8 +146,8 @@ function makeFeltTexture(table: TableDefinition) {
 
 function makeFloorTexture(room: TableDefinition["room"]) {
   return canvasTexture(512, 512, (context) => {
-    const dark = room === "tournament" ? "#172126" : room === "royal" ? "#19130e" : "#332219";
-    const light = room === "tournament" ? "#243239" : room === "royal" ? "#2d2115" : "#4a3121";
+    const dark = room === "tournament" ? "#172126" : room === "royal" ? "#19130e" : room === "lounge" ? "#0a1a38" : "#332219";
+    const light = room === "tournament" ? "#243239" : room === "royal" ? "#2d2115" : room === "lounge" ? "#12294f" : "#4a3121";
     context.fillStyle = dark;
     context.fillRect(0, 0, 512, 512);
     for (let y = 0; y < 512; y += 64) {
@@ -426,20 +433,21 @@ function InputSurface({ engine, enabled, placing, onAim, onPlace }: {
 
 function CameraRig({ view }: { view: "room" | "top" }) {
   const { camera, size } = useThree();
+  const snapped = useRef(false);
   const target = useMemo(() => new THREE.Vector3(0, -0.08, 0), []);
   useFrame(() => {
     const aspect = size.width / Math.max(1, size.height);
-    const scale = view === "top" ? Math.max(1, 1.55 / aspect) : Math.max(1, 1.4 / aspect);
+    const scale = view === "top" ? Math.max(1, 1.9 / aspect) : Math.max(1, 1.85 / aspect);
     const desired = view === "top"
       ? new THREE.Vector3(0, 5 * scale, 0.012)
-      : new THREE.Vector3(0, 5.4 * scale, 4.4 * scale);
+      : new THREE.Vector3(0, 6.3 * scale, 2.7 * scale);
     const perspective = camera as THREE.PerspectiveCamera;
     const desiredFov = view === "top" ? 34 : 30;
     if (perspective.fov !== desiredFov) {
       perspective.fov = desiredFov;
       perspective.updateProjectionMatrix();
     }
-    camera.position.lerp(desired, 0.075);
+    if (!snapped.current) { camera.position.copy(desired); snapped.current = true; } else camera.position.lerp(desired, 0.075);
     camera.lookAt(target);
   });
   return null;
@@ -455,7 +463,7 @@ function Room({ table }: { table: TableDefinition }) {
     return texture;
   }, [table.room]);
   const palette = {
-    lounge: { wall: "#30211b", panel: "#452e23", lamp: "#e3b977" },
+    lounge: { wall: "#0a1e42", panel: "#12315f", lamp: "#e3b977" },
     wood: { wall: "#432b1d", panel: "#634129", lamp: "#f1c57e" },
     tournament: { wall: "#15242b", panel: "#213841", lamp: "#d4e5dc" },
     premium: { wall: "#351820", panel: "#542631", lamp: "#f0c078" },
@@ -559,7 +567,7 @@ function Lighting({ table }: { table: TableDefinition }) {
         shadow-bias={-0.0004}
       />
       {[-1.55, 0, 1.55].map((x) => (
-        <group key={x} position={[x, 2.65, 0]}>
+        <group key={x} position={[x, 3.55, 0]} scale={0.72}>
           <mesh castShadow>
             <cylinderGeometry args={[0.22, 0.43, 0.28, 32, 1, true]} />
             <meshStandardMaterial color={table.accent} metalness={0.65} roughness={0.25} side={THREE.DoubleSide} />
@@ -606,10 +614,10 @@ export default function PoolScene(props: PoolSceneProps) {
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.12;
-        gl.setClearColor("#17110e");
+        gl.setClearColor("#081a3d");
       }}
     >
-      <fog attach="fog" args={["#1a130f", 10, 26]} />
+      <fog attach="fog" args={["#0a1e42", 11, 27]} />
       <CameraRig view={cameraView} />
       <PhysicsDriver engine={engine} paused={paused} />
       <Room table={table} />
