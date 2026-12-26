@@ -5,7 +5,7 @@ import { VENUES, LEVELS, LEADERBOARD, formatCoins } from '../data/gameData';
 import { TopBar } from './MainMenu';
 import { BallIcon } from './shared';
 import { COUNTRIES } from './Profile';
-import { onCollideSound, onCueSound } from '../game/engine';
+import { onSearchTickSound, onLockedSound, onCoinSound, onCountdownSound, onCueSound } from '../game/engine';
 
 // ================= 1v1 VENUES =================
 export function VenuesScreen() {
@@ -186,29 +186,29 @@ function MatchmakingOverlay({ venueName, reward, entry, baseLevel, onCancel, onR
       elapsed += delay;
       if (elapsed >= 2300) {
         setPhase('locked');
-        onCollideSound(0.55);
+        onLockedSound();
         timers.current.push(setTimeout(() => {
           if (doneRef.current) return;
           // koin taruhan mengalir dari kedua pemain ke pot tengah
           setPhase('pot');
-          [0, 130, 260, 390, 520].forEach((d, i) => timers.current.push(setTimeout(() => { if (!doneRef.current) onCollideSound(0.22 + i * 0.05); }, d)));
+          [0, 130, 260, 390, 520].forEach((d, i) => timers.current.push(setTimeout(() => { if (!doneRef.current) onCoinSound(i); }, d)));
           timers.current.push(setTimeout(() => {
           if (doneRef.current) return;
           setPhase('count');
-          onCollideSound(0.4);
+          onCountdownSound(false);
           let c = 3;
           setCount(c);
           const tick = () => {
             if (doneRef.current) return;
             c -= 1;
             if (c <= 0) {
-              onCueSound(0.65);
+              onCountdownSound(true); onCueSound(0.45);
               doneRef.current = true;
               onReady({ name: BOT_POOL[idxRef.current].name, avatar: BOT_POOL[idxRef.current].avatar });
               return;
             }
             setCount(c);
-            onCollideSound(0.4);
+            onCountdownSound(false);
             timers.current.push(setTimeout(tick, 650));
           };
           timers.current.push(setTimeout(tick, 650));
@@ -216,6 +216,7 @@ function MatchmakingOverlay({ venueName, reward, entry, baseLevel, onCancel, onR
         }, 850));
         return;
       }
+      onSearchTickSound(Math.min(1, elapsed / 2300));
       setIdx(i => {
         let n = Math.floor(Math.random() * BOT_POOL.length);
         if (n === i) n = (n + 1) % BOT_POOL.length;

@@ -345,9 +345,10 @@ export function stepPhysics(
 }
 
 // ---------- suara billiard WebAudio (tanpa aset) ----------
-// Hanya bunyi pendek dan bersih seperti main billiard asli: klik sodok,
-// klik tabrakan bola, thud bantalan, bola masuk kantong. TANPA suara
-// gelinding kontinu dan TANPA gema — keduanya terdengar seperti angin.
+// Semua bunyi dibuat lembut dan enak didengar: volume master rendah,
+// serangan (attack) dihaluskan, frekuensi menusuk dipotong lowpass hangat.
+// Hanya klik pendek sodok/tabrak, thud bantalan hangat, kantong, dan
+// bunyi antarmuka lembut. TANPA gelinding kontinu/gema (terdengar angin).
 let audioCtx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
@@ -357,53 +358,69 @@ function ctx(): AudioContext | null {
     if (!audioCtx) {
       audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
       const comp = audioCtx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.knee.value = 22;
-      comp.ratio.value = 8;
-      comp.attack.value = 0.002;
-      comp.release.value = 0.16;
+      comp.threshold.value = -20;
+      comp.knee.value = 28;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.006;
+      comp.release.value = 0.22;
       comp.connect(audioCtx.destination);
+      // lowpass hangat: membuang desis tajam di atas 5,2 kHz
+      const warmth = audioCtx.createBiquadFilter();
+      warmth.type = 'lowpass';
+      warmth.frequency.value = 5200;
+      warmth.Q.value = 0.4;
+      warmth.connect(comp);
       master = audioCtx.createGain();
-      master.gain.value = 0.9;
-      master.connect(comp);
-      // buffer noise putih hanya untuk letupan klik sangat pendek
+      master.gain.value = 0.38;
+      master.connect(warmth);
       const nlen = audioCtx.sampleRate;
       noiseBuf = audioCtx.createBuffer(1, nlen, audioCtx.sampleRate);
       const nd = noiseBuf.getChannelData(0);
-      for (let i = 0; i < nlen; i++) nd[i] = Math.random() * 2 - 1;
+      // noise dilembutkan (rata-rata berjalan) agar tidak kasar
+      let last = 0;
+      for (let i = 0; i < nlen; i++) {
+        const white = Math.random() * 2 - 1;
+        last = last * 0.72 + white * 0.28;
+        nd[i] = last * 1.7;
+      }
     }
     if (audioCtx.state === 'suspended') void audioCtx.resume();
     return audioCtx;
   } catch { return null; }
 }
 
-// kirim node langsung ke master, kering tanpa gema
 function out(node: AudioNode) {
   if (!master) return;
   node.connect(master);
 }
 
-// letupan noise pendek tersaring: bahan dasar klik/ketukan/gesekan
+// amplop lembut: naik halus 4ms lalu meluruh, tidak pernah meledak tiba-tiba
+function softGain(ac: AudioContext, t: number, dur: number, gain: number) {
+  const g = ac.createGain();
+  const attack = Math.min(0.004, dur * 0.25);
+  g.gain.setValueAtTime(0.0008, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.001, gain), t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  return g;
+}
+
 function noiseBurst(t: number, dur: number, type: BiquadFilterType, freq: number, q: number, gain: number, freqEnd?: number) {
   const ac = audioCtx;
   if (!ac || !noiseBuf || gain <= 0.0005) return;
   const src = ac.createBufferSource();
   src.buffer = noiseBuf;
   src.loop = true;
-  src.playbackRate.value = 0.9 + Math.random() * 0.2;
+  src.playbackRate.value = 0.92 + Math.random() * 0.16;
   const f = ac.createBiquadFilter();
   f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
   if (freqEnd) f.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t + dur);
-  const g = ac.createGain();
-  g.gain.setValueAtTime(gain, t);
-  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  const g = softGain(ac, t, dur, gain);
   src.connect(f); f.connect(g);
   out(g);
   src.start(t, Math.random() * 0.5);
   src.stop(t + dur + 0.02);
 }
 
-// resonansi benda padat (fenolik/kayu): nada meluruh cepat
 function ping(t: number, freq: number, dur: number, gain: number, type: OscillatorType = 'sine', freqEnd?: number) {
   const ac = audioCtx;
   if (!ac || gain <= 0.0005) return;
@@ -411,9 +428,7 @@ function ping(t: number, freq: number, dur: number, gain: number, type: Oscillat
   o.type = type;
   o.frequency.setValueAtTime(freq, t);
   if (freqEnd) o.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), t + dur);
-  const g = ac.createGain();
-  g.gain.setValueAtTime(gain, t);
-  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  const g = softGain(ac, t, dur, gain);
   o.connect(g);
   out(g);
   o.start(t); o.stop(t + dur + 0.02);
@@ -421,74 +436,115 @@ function ping(t: number, freq: number, dur: number, gain: number, type: Oscillat
 
 let lastClick = 0;
 let lastClickGain = 0;
-// tabrakan bola-bola: klik fenolik tajam + dua parsial resonansi bola
+// tabrakan bola: klik fenolik lembut, tidak menusuk
 export function onCollideSound(intensity: number) {
   const now = performance.now();
-  const gain = Math.pow(Math.min(1, intensity), 1.35);
-  if (now - lastClick < 38 && gain <= lastClickGain) return;
+  const gain = Math.pow(Math.min(1, intensity), 1.5);
+  if (now - lastClick < 45 && gain <= lastClickGain) return;
   lastClick = now; lastClickGain = gain;
   const ac = ctx();
   if (!ac) return;
   const t = ac.currentTime;
-  const detune = 0.94 + Math.random() * 0.12;
-  noiseBurst(t, 0.008, 'bandpass', 4200 * detune, 1.1, 0.60 * gain);
-  ping(t, 2350 * detune, 0.035, 0.18 * gain);
-  ping(t, 3560 * detune, 0.020, 0.10 * gain);
-  if (gain > 0.45) ping(t, 1180 * detune, 0.040, 0.06 * gain); // badan bola saat benturan keras
+  const detune = 0.96 + Math.random() * 0.08;
+  noiseBurst(t, 0.016, 'bandpass', 2400 * detune, 0.8, 0.20 * gain);
+  ping(t, 1650 * detune, 0.055, 0.085 * gain);
+  ping(t, 2480 * detune, 0.032, 0.038 * gain);
+  if (gain > 0.45) ping(t, 880 * detune, 0.060, 0.035 * gain);
 }
 
 let lastCushion = 0;
-// pantulan bantalan/papan: thud karet-kayu rendah + desis kain singkat
+// pantulan bantalan/papan: thud karet-kayu hangat
 export function onCushionSound(intensity: number) {
   const now = performance.now();
-  if (now - lastCushion < 70) return;
+  if (now - lastCushion < 80) return;
   lastCushion = now;
   const ac = ctx();
   if (!ac) return;
   const t = ac.currentTime;
-  const gain = Math.pow(Math.min(1, intensity), 1.25);
-  ping(t, 120, 0.085, 0.34 * gain, 'sine', 62);
-  noiseBurst(t, 0.035, 'lowpass', 480, 0.7, 0.22 * gain, 240);
+  const gain = Math.pow(Math.min(1, intensity), 1.35);
+  ping(t, 104, 0.13, 0.22 * gain, 'sine', 58);
+  ping(t, 196, 0.07, 0.045 * gain, 'triangle', 130);
+  noiseBurst(t, 0.05, 'lowpass', 340, 0.6, 0.10 * gain, 180);
 }
 
-// bola tertangkap kantong: ketuk rahang kayu + rustle jaring/kulit
+// bola tertangkap kantong: ketuk kayu lembut
 export function onPocketSound(intensity = 0.5) {
   const ac = ctx();
   if (!ac) return;
   const t = ac.currentTime;
-  const gain = 0.35 + Math.min(1, intensity) * 0.65;
-  ping(t, 560, 0.045, 0.14 * gain, 'triangle', 300);
-  noiseBurst(t, 0.025, 'bandpass', 1100, 1.4, 0.18 * gain);
+  const gain = 0.3 + Math.min(1, intensity) * 0.55;
+  ping(t, 440, 0.07, 0.075 * gain, 'triangle', 260);
+  noiseBurst(t, 0.035, 'bandpass', 760, 0.9, 0.075 * gain);
 }
 
-// bola jatuh ke dasar kantong: gedebuk dalam + kerincing kecil bola lain
+// bola jatuh ke dasar kantong: gedebuk dalam yang hangat
 export function onPocketDropSound() {
   const ac = ctx();
   if (!ac) return;
   const t = ac.currentTime;
-  ping(t, 140, 0.11, 0.30, 'sine', 60);
-  noiseBurst(t, 0.045, 'lowpass', 420, 0.7, 0.16, 200);
-  noiseBurst(t + 0.05, 0.010, 'bandpass', 2100, 1.6, 0.05); // bola menyentuh bola lain di kantong
+  ping(t, 118, 0.16, 0.20, 'sine', 56);
+  noiseBurst(t, 0.06, 'lowpass', 300, 0.6, 0.085, 160);
+  ping(t + 0.055, 1320, 0.035, 0.018);
 }
 
-// stick menyodok bola putih: klik ujung kulit + resonansi kayu shaft
+// stick menyodok bola putih: klik kulit lembut + badan kayu hangat
 export function onCueSound(power = 0.5) {
   const ac = ctx();
   if (!ac) return;
   const t = ac.currentTime;
-  const gain = 0.25 + Math.pow(Math.min(1, Math.max(0, power)), 1.2) * 0.75;
-  noiseBurst(t, 0.007, 'bandpass', 2900, 1.0, 0.55 * gain);
-  ping(t, 1720, 0.022, 0.14 * gain);
-  ping(t, 340, 0.045, 0.08 * gain, 'triangle', 220); // badan kayu
+  const gain = 0.22 + Math.pow(Math.min(1, Math.max(0, power)), 1.3) * 0.62;
+  noiseBurst(t, 0.014, 'bandpass', 1900, 0.8, 0.20 * gain);
+  ping(t, 1220, 0.038, 0.060 * gain);
+  ping(t, 300, 0.075, 0.055 * gain, 'triangle', 205);
 }
 
-// suara gelinding kontinu sengaja tidak ada: terdengar seperti angin
+// tik lembut saat avatar lawan berganti; makin dekat terkunci makin rendah
+export function onSearchTickSound(progress = 0) {
+  const ac = ctx();
+  if (!ac) return;
+  const t = ac.currentTime;
+  const p = Math.min(1, Math.max(0, progress));
+  const freq = 1180 - p * 360;
+  ping(t, freq, 0.045, 0.045 + p * 0.018, 'sine');
+  noiseBurst(t, 0.010, 'bandpass', 1500 - p * 350, 0.8, 0.028);
+}
 
+// lawan terkunci: dua nada lembut menyenangkan
+export function onLockedSound() {
+  const ac = ctx();
+  if (!ac) return;
+  const t = ac.currentTime;
+  ping(t, 659, 0.16, 0.075, 'sine');
+  ping(t + 0.09, 880, 0.22, 0.080, 'sine');
+}
+
+// koin masuk pot: denting kecil lembut, tidak nyaring
+export function onCoinSound(step = 0) {
+  const ac = ctx();
+  if (!ac) return;
+  const t = ac.currentTime;
+  const base = 1560 + Math.min(4, step) * 90;
+  ping(t, base, 0.09, 0.040, 'sine');
+  ping(t, base * 1.5, 0.055, 0.016, 'sine');
+  noiseBurst(t, 0.010, 'bandpass', 2200, 0.8, 0.018);
+}
+
+// hitung mundur: tik hangat; angka terakhir sedikit lebih tinggi
+export function onCountdownSound(final = false) {
+  const ac = ctx();
+  if (!ac) return;
+  const t = ac.currentTime;
+  ping(t, final ? 880 : 660, final ? 0.20 : 0.11, 0.070, 'sine');
+  ping(t, final ? 1320 : 990, 0.07, 0.020, 'sine');
+}
+
+// pemenang: arpeggio lembut menyenangkan
 export function onWinSound() {
   const ac = ctx();
   if (!ac) return;
   [523, 659, 784, 1046].forEach((f, i) => {
-    ping(ac.currentTime + i * 0.12, f, 0.28, 0.20, 'triangle');
+    ping(ac.currentTime + i * 0.13, f, 0.42, 0.075, 'sine');
+    ping(ac.currentTime + i * 0.13, f / 2, 0.42, 0.028, 'triangle');
   });
 }
 
