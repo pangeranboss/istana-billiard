@@ -2,7 +2,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useCallback 
 import {
   TABLE_W, TABLE_H, RAIL, CANVAS_W, CANVAS_H, BALL_R,
   Ball, rackBalls, stepPhysics, ballsMoving, getPockets,
-  computeAIShot, raycastAim, onCueSound, getCushionDents,
+  computeAIShot, raycastAim, onCueSound,
 } from '../game/engine';
 import { BALL_COLORS, CueStats, TableItem } from '../data/gameData';
 
@@ -521,47 +521,6 @@ const PoolTable = forwardRef<PoolTableHandle, Props>(function PoolTable({ mode, 
     ctx.font = '44px serif';
     ctx.fillText('♛', CANVAS_W / 2, CANVAS_H / 2 - 62);
     ctx.restore();
-
-    // lekukan bantalan: karet tertekan sesaat bola menekan, lalu
-    // memantul balik seperti pegas dan reda — dalam lekukan dan
-    // bayangannya mengikuti keras benturan
-    for (const d of getCushionDents()) {
-      const age = (performance.now() - d.start) / 1000;
-      const env = d.amt * Math.exp(-age * 14) * Math.cos(age * 26);
-      if (Math.abs(env) < 0.02) continue;
-      const depth = 3 + Math.abs(env) * 10;
-      const len = 30 + Math.abs(env) * 18;
-      const horiz = d.side === 'T' || d.side === 'B';
-      const cx = d.side === 'L' ? RAIL : d.side === 'R' ? RAIL + TABLE_W : d.pos;
-      const cy = d.side === 'T' ? RAIL : d.side === 'B' ? RAIL + TABLE_H : d.pos;
-      // arah masuk ke bantalan (menjauhi kain)
-      const ix = d.side === 'L' ? -1 : d.side === 'R' ? 1 : 0;
-      const iy = d.side === 'T' ? -1 : d.side === 'B' ? 1 : 0;
-      ctx.save();
-      // permukaan bantalan yang mundur tertekan
-      ctx.beginPath();
-      ctx.ellipse(cx + ix * depth * 0.45, cy + iy * depth * 0.45,
-        horiz ? len : depth, horiz ? depth : len, 0, 0, Math.PI * 2);
-      ctx.fillStyle = shade(table.feltDark, -14);
-      ctx.globalAlpha = Math.min(0.9, Math.abs(env) * 1.15);
-      ctx.fill();
-      // bayangan dalam lekukan, paling gelap di titik tekan
-      ctx.beginPath();
-      ctx.ellipse(cx + ix * depth * 0.7, cy + iy * depth * 0.7,
-        horiz ? len * 0.62 : depth * 0.62, horiz ? depth * 0.62 : len * 0.62, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0,0,0,.55)';
-      ctx.globalAlpha = Math.min(0.75, Math.abs(env));
-      ctx.fill();
-      // bibir lekukan kena cahaya di sisi kain
-      ctx.beginPath();
-      ctx.ellipse(cx - ix * 1.5, cy - iy * 1.5,
-        horiz ? len * 0.92 : depth * 0.8, horiz ? depth * 0.8 : len * 0.92, 0, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(255,255,255,.35)';
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = Math.min(0.6, Math.abs(env) * 0.8);
-      ctx.stroke();
-      ctx.restore();
-    }
 
     // pockets with gold rim
     for (const p of getPockets()) {

@@ -34,18 +34,6 @@ export interface Ball {
   squash?: number; squashNx?: number; squashNy?: number; squashStart?: number;
 }
 
-// lekukan bantalan sesaat bola menekan: renderer menggambar bantalan
-// tertekan di titik ini lalu kembali seperti pegas karet
-export interface CushionDent { side: 'L' | 'R' | 'T' | 'B'; pos: number; amt: number; start: number; }
-const cushionDents: CushionDent[] = [];
-export function getCushionDents(): CushionDent[] {
-  const now = performance.now();
-  for (let i = cushionDents.length - 1; i >= 0; i--) {
-    if (now - cushionDents[i].start > 320) cushionDents.splice(i, 1);
-  }
-  return cushionDents;
-}
-
 function setSquash(b: Ball, amt: number, nx: number, ny: number) {
   if (amt < 0.04) return;
   // benturan baru yang lebih lemah tidak menimpa getaran yang masih kuat
@@ -282,7 +270,7 @@ export function stepPhysics(
     let hit = false;
     let impact = 0;
     // hanya memantul bila bergerak menuju bantalan, jadi bola boleh
-    // menekan masuk sedikit (lekukan) tanpa memicu pantulan berulang
+    // menekan masuk sedikit tanpa memicu pantulan berulang
     const press = (vn: number) => Math.min(3.2, Math.abs(vn) * 0.22);
     if (b.x < L && b.vx < 0) {
       impact = Math.abs(b.vx);
@@ -290,7 +278,6 @@ export function stepPhysics(
       b.vy = b.vy * tangentKeepFor(b.vx, b.vy) + englishKick(b.vx);
       b.vx = Math.abs(b.vx) * restitution;
       hit = true;
-      cushionDents.push({ side: 'L', pos: b.y, amt: Math.min(1, impact / 13), start: performance.now() });
       setSquash(b, Math.min(1, impact / 11), 1, 0);
     } else if (b.x > R && b.vx > 0) {
       impact = Math.abs(b.vx);
@@ -298,7 +285,6 @@ export function stepPhysics(
       b.vy = b.vy * tangentKeepFor(b.vx, b.vy) - englishKick(b.vx);
       b.vx = -Math.abs(b.vx) * restitution;
       hit = true;
-      cushionDents.push({ side: 'R', pos: b.y, amt: Math.min(1, impact / 13), start: performance.now() });
       setSquash(b, Math.min(1, impact / 11), 1, 0);
     }
     if (b.y < T && b.vy < 0) {
@@ -307,7 +293,6 @@ export function stepPhysics(
       b.vx = b.vx * tangentKeepFor(b.vy, b.vx) - englishKick(b.vy);
       b.vy = Math.abs(b.vy) * restitution;
       hit = true;
-      cushionDents.push({ side: 'T', pos: b.x, amt: Math.min(1, impact / 13), start: performance.now() });
       setSquash(b, Math.min(1, impact / 11), 0, 1);
     } else if (b.y > B && b.vy > 0) {
       impact = Math.max(impact, Math.abs(b.vy));
@@ -315,7 +300,6 @@ export function stepPhysics(
       b.vx = b.vx * tangentKeepFor(b.vy, b.vx) + englishKick(b.vy);
       b.vy = -Math.abs(b.vy) * restitution;
       hit = true;
-      cushionDents.push({ side: 'B', pos: b.x, amt: Math.min(1, impact / 13), start: performance.now() });
       setSquash(b, Math.min(1, impact / 11), 0, 1);
     }
     if (hit) {
