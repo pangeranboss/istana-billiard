@@ -90,7 +90,7 @@ function CueList() {
                       <Check size={16} /> Dipakai
                     </div>
                   ) : (
-                    <button onClick={() => { selectCue(cue.id); showToast(`Menggunakan ${cue.name}`); }} className="btn-glossy w-full rounded-xl py-2.5 font-black text-sm border-2 border-blue-300" style={{ background: 'linear-gradient(180deg,#60a5fa,#1d4ed8)' }}>
+                    <button onClick={() => { selectCue(cue.id); showToast(`Berhasil memakai ${cue.name}`); }} className="btn-glossy w-full rounded-xl py-2.5 font-black text-sm border-2 border-blue-300" style={{ background: 'linear-gradient(180deg,#60a5fa,#1d4ed8)' }}>
                       Pakai
                     </button>
                   )
@@ -102,6 +102,7 @@ function CueList() {
                 ) : (
                   <button
                     onClick={() => {
+                      if (owned) { selectCue(cue.id); showToast(`Berhasil memakai ${cue.name}`); return; }
                       if (!afford) { showToast('Koin tidak cukup! Menangkan pertandingan dulu.'); return; }
                       if (buyCue(cue.id)) showToast(`🎉 ${cue.name} dibeli!`);
                       else showToast('Gagal membeli.');
@@ -157,13 +158,15 @@ function TableList() {
                       <Check size={16} /> Dipakai
                     </div>
                   ) : (
-                    <button onClick={() => { selectTable(t.id); showToast(`Meja ${t.name} dipakai`); }} className="btn-glossy rounded-xl py-2 px-6 font-black text-sm border-2 border-blue-300" style={{ background: 'linear-gradient(180deg,#60a5fa,#1d4ed8)' }}>Pakai</button>
+                    <button onClick={() => { selectTable(t.id); showToast(`Berhasil memakai meja ${t.name}`); }} className="btn-glossy rounded-xl py-2 px-6 font-black text-sm border-2 border-blue-300" style={{ background: 'linear-gradient(180deg,#60a5fa,#1d4ed8)' }}>Pakai</button>
                   )
                 ) : (
                   <button
                     onClick={() => {
+                      if (owned) { selectTable(t.id); showToast(`Berhasil memakai meja ${t.name}`); return; }
                       if (!afford) { showToast('Koin tidak cukup!'); return; }
                       if (buyTable(t.id)) showToast(`🎉 ${t.name} dibeli!`);
+                      else showToast('Gagal membeli.');
                     }}
                     className="btn-glossy rounded-xl py-2 px-6 font-black border-2 border-green-300"
                     style={{ background: afford ? 'linear-gradient(180deg,#4ade80,#15803d)' : 'rgba(255,255,255,.06)', opacity: afford ? 1 : 0.7 }}

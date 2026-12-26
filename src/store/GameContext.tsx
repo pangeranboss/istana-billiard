@@ -136,6 +136,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [gameConfig, setGameConfig] = useState<GameConfig | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playerRef = React.useRef(player);
+  playerRef.current = player;
 
   useEffect(() => {
     try { localStorage.setItem('istana-virtual-save-v1', JSON.stringify(player)); } catch {}
@@ -176,15 +178,19 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const buyCue = useCallback((id: string) => {
     const cue = CUES.find(c => c.id === id);
     if (!cue) return false;
-    let ok = false;
-    setPlayer(p => {
-      if (p.ownedCues.includes(id)) { ok = true; return p; }
-      if (p.level < cue.levelReq) { ok = false; return p; }
-      if (p.coins < cue.price) { ok = false; return p; }
-      ok = true;
-      return { ...p, coins: p.coins - cue.price, ownedCues: [...p.ownedCues, id], selectedCue: id };
-    });
-    return ok;
+    const p = playerRef.current;
+    if (p.ownedCues.includes(id)) {
+      // Sudah dimiliki: hanya pakai, saldo tidak dipotong lagi.
+      const next = { ...p, selectedCue: id };
+      playerRef.current = next;
+      setPlayer(next);
+      return true;
+    }
+    if (p.level < cue.levelReq || p.coins < cue.price) return false;
+    const next = { ...p, coins: p.coins - cue.price, ownedCues: [...p.ownedCues, id], selectedCue: id };
+    playerRef.current = next;
+    setPlayer(next);
+    return true;
   }, []);
 
   const selectCue = useCallback((id: string) => {
@@ -194,14 +200,18 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const buyTable = useCallback((id: string) => {
     const t = TABLES.find(x => x.id === id);
     if (!t) return false;
-    let ok = false;
-    setPlayer(p => {
-      if (p.ownedTables.includes(id)) { ok = true; return p; }
-      if (p.coins < t.price) { ok = false; return p; }
-      ok = true;
-      return { ...p, coins: p.coins - t.price, ownedTables: [...p.ownedTables, id], selectedTable: id };
-    });
-    return ok;
+    const p = playerRef.current;
+    if (p.ownedTables.includes(id)) {
+      const next = { ...p, selectedTable: id };
+      playerRef.current = next;
+      setPlayer(next);
+      return true;
+    }
+    if (p.coins < t.price) return false;
+    const next = { ...p, coins: p.coins - t.price, ownedTables: [...p.ownedTables, id], selectedTable: id };
+    playerRef.current = next;
+    setPlayer(next);
+    return true;
   }, []);
 
   const selectTable = useCallback((id: string) => {
