@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Crown, Gift, Star, Plus, Sparkles, Smartphone } from 'lucide-react';
 import IstanaLogo from './Logo';
 import { BigMenuButton, CurrencyPill, AvatarFrame, BallIcon } from './shared';
@@ -61,10 +62,34 @@ export default function MainMenu() {
   const dailyClaimed = player.lastDaily === new Date().toDateString();
 
   const goPractice = () => startGame({ mode: 'practice', botName: 'Latihan', botAvatar: '🎯', botSkill: 0, entry: 0, reward: 0, xpReward: 20 });
-  const goLandscape = async () => {
+  const [isLandscape, setIsLandscape] = useState(() => window.innerWidth > window.innerHeight || !!document.fullscreenElement);
+  useEffect(() => {
+    const update = () => setIsLandscape(window.innerWidth > window.innerHeight || !!document.fullscreenElement);
+    update();
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    document.addEventListener('fullscreenchange', update);
+    screen.orientation?.addEventListener?.('change', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+      document.removeEventListener('fullscreenchange', update);
+      screen.orientation?.removeEventListener?.('change', update);
+    };
+  }, []);
+  const toggleOrientation = async () => {
+    const orientation = screen.orientation as unknown as { lock?: (o: string) => Promise<void>; unlock?: () => void };
+    if (isLandscape) {
+      try { orientation?.unlock?.(); } catch { /* abaikan */ }
+      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* abaikan */ }
+      try { orientation?.unlock?.(); } catch { /* abaikan */ }
+      setIsLandscape(window.innerWidth > window.innerHeight);
+      showToast(window.innerWidth > window.innerHeight ? '📱 Putar HP ke portrait ya!' : '📱 Mode portrait aktif!');
+      return;
+    }
     try { await document.documentElement.requestFullscreen?.(); } catch { /* browser menolak fullscreen */ }
     try {
-      await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.('landscape');
+      await orientation?.lock?.('landscape');
       showToast('📱 Mode landscape aktif, selamat bermain!');
     } catch {
       showToast('📱 Putar HP ke landscape ya, biar meja membesar!');
@@ -124,8 +149,8 @@ export default function MainMenu() {
       <div className="menu-bottombar relative flex items-center justify-between px-3 pb-2 text-[10px] sm:text-xs text-white/50 font-semibold">
         <span>v1.0.2</span>
         <div className="flex items-center gap-2">
-        <button onClick={goLandscape} className="menu-landscape-btn btn-glossy flex items-center gap-1.5 rounded-full px-2.5 py-1.5 border border-cyan-300/60 text-cyan-100 text-xs font-black" style={{ background: 'linear-gradient(180deg,#0e7490,#083344)' }}>
-          <Smartphone size={14} className="rotate-90" /> Landscape
+        <button onClick={toggleOrientation} className="menu-landscape-btn btn-glossy flex items-center gap-1.5 rounded-full px-2.5 py-1.5 border border-cyan-300/60 text-cyan-100 text-xs font-black" style={{ background: 'linear-gradient(180deg,#0e7490,#083344)' }}>
+          <Smartphone size={14} className={isLandscape ? '' : 'rotate-90'} /> {isLandscape ? 'Portrait' : 'Landscape'}
         </button>
         <button onClick={() => { if (claimDaily()) showToast('🎁 Hadiah harian: +500 Koin & +1 Uang!'); else showToast('Hadiah harian sudah diklaim. Kembali besok!'); }} className="btn-glossy flex items-center gap-1.5 rounded-full px-3 py-1.5 border border-yellow-400/60 text-yellow-200 text-xs font-bold" style={{ background: dailyClaimed ? 'rgba(255,255,255,.08)' : 'linear-gradient(180deg,#b8860b,#6b4a00)', opacity: dailyClaimed ? 0.6 : 1 }}>
           <Gift size={14} /> {dailyClaimed ? 'Hadiah Diklaim ✓' : 'Klaim Hadiah Harian!'}
